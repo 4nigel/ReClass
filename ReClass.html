@@ -63,7 +63,7 @@
         /* 3-Column Layout */
         .workspace {
             display: grid;
-            grid-template-columns: 350px 1fr 380px;
+            grid-template-columns: 480px 400px minmax(0, 1fr);
             flex-grow: 1;
             overflow: hidden;
             background-color: var(--bg-primary);
@@ -255,6 +255,25 @@
             color: var(--text-muted);
             margin-top: 4px;
         }
+
+        /* ---- Suggestions branch ---- */
+        .sugg-col { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 6px; font-size: 11px; }
+        .sugg-lbl { color: var(--text-muted); font-size: 11px; margin-right: 2px; }
+        .reclassed-flag { font-size: 10px; margin-left: 6px; color: var(--success); border: 1px solid var(--success); border-radius: 4px; padding: 0 5px; }
+        .revert-box { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-secondary); padding: 10px 12px; margin-bottom: 14px; }
+        .sel-sugg { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-secondary); font-size: 12px; cursor: pointer; font: inherit; font-size: 12px; text-align: left; color: inherit; width: 100%; }
+        .sel-sugg:hover { border-color: var(--accent); }
+        .sel-sugg.hist { border-color: #d4a017; }
+        .sel-sugg .sg-src { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+        .sugg-snippet { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 2px; white-space: normal; }
+        .sugg-chip { font: inherit; font-size: 11px; text-align: left; cursor: pointer; padding: 3px 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-main, inherit); max-width: 100%; }
+        .sugg-chip:hover { border-color: var(--accent); }
+        .sugg-chip-history { border-color: #d4a017; }
+        .sugg-empty { color: var(--text-muted); font-style: italic; }
+        .sugg-db-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); margin: 0 0 12px 2px; }
+        .btn-mini { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-tertiary); color: inherit; cursor: pointer; }
+        .btn-mini:hover { border-color: var(--accent); }
+        .sugg-src { font-size: 10px; margin-left: 6px; color: #d4a017; }
 
         /* Burn-Down Indicators */
         .progress-wrapper {
@@ -503,7 +522,7 @@
 <body>
 
     <header>
-        <h1>IFC ReClass 🛠️ <span class="version-badge">IFC2X3 / IFC4 / IFC4X3 — Browser Native Engine</span></h1>
+        <h1>IFC ReClass 🛠️ <span class="version-badge">IFC2X3 / IFC4 / IFC4X3 — Suggest branch</span></h1>
         <div style="display: flex; align-items: center; gap: 12px;">
             <span id="schemaBadge" class="schema-badge">No file loaded</span>
             <button id="btnExport" class="btn btn-success" style="width: auto; padding: 6px 16px;" onclick="exportIFC()" disabled>Export .ifc File</button>
@@ -513,11 +532,12 @@
     <div class="workspace">
         
         <!-- Column 1: Audits, Filters & ReClass Definitions -->
+        <!-- Column 1: what am I fixing -->
         <div class="column">
             <div class="column-header">
-                <h2>1. Audit Parameters</h2>
+                <h2>1. What am I fixing?</h2>
             </div>
-            <div class="column-body">
+            <div class="column-body" style="padding: 12px; display: flex; flex-direction: column;">
                 <div class="file-dropzone" onclick="document.getElementById('fileInput').click()" id="dropzone">
                     <span id="uploadText">Click or Drag & Drop IFC File</span>
                     <input type="file" id="fileInput" accept=".ifc">
@@ -525,10 +545,77 @@
                 
                 <div id="fileMeta" style="display: none; font-size: 12px; color: var(--success); margin-bottom: 16px; background: rgba(16, 185, 129, 0.05); padding: 8px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.2);"></div>
 
+                
+                <div class="progress-wrapper">
+                    <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600;">
+                        <span>PROXIES BURN-DOWN</span>
+                        <span id="burnDownText">0/0 Cleaned</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="burnDownFill"></div>
+                    </div>
+                </div>
+
+                
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label>View</label>
+                    <select id="viewSelect" onchange="changeAuditStep(this.value)">
+                        <option value="proxies">1. Proxies (0)</option>
+                        <option value="reclassed">2. ReClassed (0)</option>
+                        <option value="all">3. All Elements (0)</option>
+                    </select>
+                </div>
+                <div class="search-container">
+                    <input type="text" id="booleanSearch" placeholder="Search Name, GlobalID, Tag — or #1234 for exact Express ID" oninput="runFilter()">
+                    <span class="search-badge" id="searchStatus">0 Matched</span>
+                </div>
+                <div style="font-size: 11px; color: var(--text-muted); margin: -8px 0 12px 2px;">
+                    Searches Name, GlobalID &amp; Tag together &nbsp;·&nbsp; <strong>#1234</strong> for an exact Express ID &nbsp;·&nbsp; <strong>+</strong> = AND &nbsp;·&nbsp; <strong>|</strong> = OR &nbsp;·&nbsp; <strong>-</strong> = NOT &nbsp;·&nbsp; "quotes" for exact phrase &nbsp;·&nbsp; (parentheses) to group — full words AND/OR/NOT still work too
+                </div>
+
+                <div class="selection-actions">
+                    <label style="display: flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                        <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)"> Select All Visible
+                    </label>
+                    <span id="selectionCountText">0 Selected</span>
+                </div>
+
+                <div class="table-container" style="flex-grow: 1; overflow-y: auto;">
+                    <div class="element-list" id="elementListContainer">
+                        <div class="text-center p-20" style="color: var(--text-muted); font-size: 13px;">
+                            No IFC file loaded. Please upload a file to begin reclassification.
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Column 2: what should it be -->
+        <div class="column" style="background-color: var(--bg-primary);">
+            <div class="column-header">
+                <h2>2. What should it be?</h2>
+            </div>
+            <div class="column-body">
+                <div class="sugg-db-strip">
+                    <span id="suggDbStatus">Suggestions DB</span>
+                    <button class="btn-mini" onclick="suggOpenDbFile()" title="Open your reclass_suggestions.json and merge it in">Open DB…</button>
+                    <button class="btn-mini" onclick="suggSaveDbFile(false)" title="Save the learned suggestions to a file">Save DB</button>
+                    <button class="btn-mini" onclick="suggSaveDbFile(true)" title="Save to a new file">Save as…</button>
+                    <input type="file" id="suggDbImport" accept=".json,application/json" style="display:none">
+                </div>
+
+                
+                <div id="selSuggestWrap" class="form-group">
+                    <label id="selSuggestLabel">Suggestions for your selection</label>
+                    <div id="selSuggestList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+
+
                 <!-- Active Search-as-you-type Target Class input (matches class names AND PredefinedType enum values) -->
                 <div class="form-group" id="classInputContainer" style="position: relative;">
                     <label>Target IFC Class — Searchable (also matches Type names, e.g. "stud")</label>
-                    <input type="text" id="targetClass" autocomplete="off" placeholder="Type to search e.g. IFCTRACK or STUD..." oninput="onTargetClassInput()" onfocus="this.select()">
+                    <input type="text" id="targetClass" autocomplete="off" placeholder="Type to search e.g. IFCTRACK or STUD..." oninput="onTargetClassInput()" onfocus="onTargetClassFocus()">
                     <div id="classSuggestions" class="suggestion-dropdown"></div>
                     <div id="crossSchemaWarning" style="display:none; font-size: 11px; color: var(--warning); margin-top: 6px; line-height: 1.4;"></div>
                     <div id="classValidationMsg" style="display:none; font-size: 11px; color: var(--danger); margin-top: 6px; line-height: 1.4;"></div>
@@ -566,55 +653,11 @@
                 <button id="btnApply" class="btn" onclick="applyBulkReclass()" style="margin-top: 10px;" disabled>
                     Apply to Selected Element(s)
                 </button>
-            </div>
-        </div>
 
-        <!-- Column 2: Interactive Burn-Down & Filter List -->
-        <div class="column">
-            <div class="column-header">
-                <h2>2. Central Audit & Filter</h2>
-            </div>
-            <div class="column-body" style="padding: 12px; display: flex; flex-direction: column;">
-                
-                <div class="progress-wrapper">
-                    <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600;">
-                        <span>PROXIES BURN-DOWN</span>
-                        <span id="burnDownText">0/0 Cleaned</span>
-                    </div>
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="burnDownFill"></div>
-                    </div>
+                <div class="revert-box" style="margin-top: 14px;">
+                    <div style="font-size:12px; line-height:1.5;"><strong>Made a mistake?</strong> Put the ticked elements back exactly as they were in the file. Anything this change added to your suggestions history is removed too.</div>
+                    <button id="btnRevert" class="btn" style="margin-top:8px; background: var(--bg-tertiary); border:1px solid var(--border);" onclick="suggRevertSelected()" disabled>Revert selected to original</button>
                 </div>
-
-                <div class="tab-group">
-                    <div class="tab active" id="tabProxies" onclick="changeAuditStep('proxies')">1. Proxies <span class="count-bubble" id="cntProxies">0</span></div>
-                    <div class="tab" id="tabReclassed" onclick="changeAuditStep('reclassed')">2. ReClassed <span class="count-bubble" id="cntReclassed">0</span></div>
-                    <div class="tab" id="tabAll" onclick="changeAuditStep('all')">3. All Elements <span class="count-bubble" id="cntAll">0</span></div>
-                </div>
-
-                <div class="search-container">
-                    <input type="text" id="booleanSearch" placeholder="Search Name, GlobalID, Tag — or #1234 for exact Express ID" oninput="runFilter()">
-                    <span class="search-badge" id="searchStatus">0 Matched</span>
-                </div>
-                <div style="font-size: 11px; color: var(--text-muted); margin: -8px 0 12px 2px;">
-                    Searches Name, GlobalID &amp; Tag together &nbsp;·&nbsp; <strong>#1234</strong> for an exact Express ID &nbsp;·&nbsp; <strong>+</strong> = AND &nbsp;·&nbsp; <strong>|</strong> = OR &nbsp;·&nbsp; <strong>-</strong> = NOT &nbsp;·&nbsp; "quotes" for exact phrase &nbsp;·&nbsp; (parentheses) to group — full words AND/OR/NOT still work too
-                </div>
-
-                <div class="selection-actions">
-                    <label style="display: flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
-                        <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)"> Select All Visible
-                    </label>
-                    <span id="selectionCountText">0 Selected</span>
-                </div>
-
-                <div class="table-container" style="flex-grow: 1; overflow-y: auto;">
-                    <div class="element-list" id="elementListContainer">
-                        <div class="text-center p-20" style="color: var(--text-muted); font-size: 13px;">
-                            No IFC file loaded. Please upload a file to begin reclassification.
-                        </div>
-                    </div>
-                </div>
-
             </div>
         </div>
 
@@ -1232,6 +1275,7 @@
                     badge.title = 'Could not read a FILE_SCHEMA header from this file -- defaulting to IFC4X3. Double-check before reclassifying if this isn\u2019t a 4X3 model.';
                 }
             }
+            try { onSchemaChangedForSuggestions(); } catch (e) { /* suggestion module not loaded yet */ }
         }
 
         function onTargetClassInput() {
@@ -1270,6 +1314,12 @@
             typeMatches.sort(byStartsWith);
 
             const results = [...classMatches, ...typeMatches].slice(0, 7);
+            // A trailing "?" or no name matches at all -> search the definition text instead.
+            if (/\?\s*$/.test(targetClass.value) || (results.length === 0 && query.length >= 3)) {
+                runDefinitionSearch(targetClass.value.replace(/\?+\s*$/, ''));
+                return;
+            }
+            if (query.length >= 3) results.push({ cls: '', via: null, action: 'defsearch', q: targetClass.value.trim() });
             renderClassSuggestions(results);
         }
 
@@ -1279,22 +1329,29 @@
                 classSuggestionsEl.innerHTML = '';
                 return;
             }
-            classSuggestionsEl.innerHTML = results.map((r, i) => `
-                <div class="suggestion-item${i === 0 ? ' active' : ''}" data-cls="${r.cls}" data-via="${r.via || ''}">
+            classSuggestionsEl.innerHTML = results.map((r, i) => r.action === 'defsearch' ? `
+                <div class="suggestion-item" data-action="defsearch" data-q="${suggEsc(r.q)}">
+                    <span class="sugg-class" style="color: var(--accent); font-weight: 500;">Search definitions for “${suggEsc(r.q)}” →</span>
+                </div>` : `
+                <div class="suggestion-item${i === 0 ? ' active' : ''}" data-cls="${r.cls}" data-via="${r.via || ''}" data-ud="${suggEsc(r.ud || '')}">
                     <span class="sugg-class">${r.cls}</span>
+                    ${r.text ? `<span class="sugg-snippet">${suggEsc(r.text)}</span>` : ''}
                     ${r.via ? `<span class="sugg-via">via ${r.via}</span>` : ''}
+                    ${r.ud ? `<span class="sugg-via">“${suggEsc(r.ud)}”</span>` : ''}
+                    ${r.src === 'history' ? `<span class="sugg-src">★ history</span>` : ''}
                 </div>
             `).join('');
             classSuggestionsEl.style.display = 'block';
             classSuggestionsEl.querySelectorAll('.suggestion-item').forEach(item => {
                 item.addEventListener('mousedown', (e) => {
                     e.preventDefault(); // keep focus in input, avoid losing selection before click registers
-                    pickClassSuggestion(item.dataset.cls, item.dataset.via || null);
+                    if (item.dataset.action === 'defsearch') { runDefinitionSearch(item.dataset.q); return; }
+                    pickClassSuggestion(item.dataset.cls, item.dataset.via || null, item.dataset.ud || null);
                 });
             });
         }
 
-        function pickClassSuggestion(cls, viaType) {
+        function pickClassSuggestion(cls, viaType, ud) {
             targetClass.value = cls;
             classSuggestionsEl.style.display = 'none';
             onClassSelectionChanged();
@@ -1303,6 +1360,7 @@
                 const preSelect = document.getElementById('predefinedType');
                 if (preSelect && !preSelect.disabled) preSelect.value = viaType;
             }
+            if (ud) userdefinedType.value = ud;
             updateChangesPreview();
         }
 
@@ -1636,8 +1694,8 @@
         // --- Core UI & Navigation Logics ---
         function changeAuditStep(step) {
             activeTab = step;
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            document.getElementById(`tab${step.charAt(0).toUpperCase() + step.slice(1)}`).classList.add('active');
+            const vs = document.getElementById('viewSelect');
+            if (vs) vs.value = step;
             
             selectedElementIds.clear();
             selectAllCheckbox.checked = false;
@@ -1652,9 +1710,10 @@
                 counts.all++;
             });
 
-            document.getElementById('cntProxies').innerText = counts.proxies;
-            document.getElementById('cntReclassed').innerText = counts.reclassed;
-            document.getElementById('cntAll').innerText = counts.all;
+            const vo = document.getElementById('viewSelect').options;
+            vo[0].text = `1. Proxies (${counts.proxies})`;
+            vo[1].text = `2. ReClassed (${counts.reclassed})`;
+            vo[2].text = `3. All Elements (${counts.all})`;
 
             const cleaned = initialProxyCount - counts.proxies;
             const progressPct = initialProxyCount > 0 ? (cleaned / initialProxyCount) * 100 : 0;
@@ -1716,7 +1775,8 @@
                             ${tag ? `<span style="font-size:11px; color:var(--text-muted);">Tag: ${tag}</span><button class="copy-id-btn" title="Copy Tag" onclick="copyIdValue(event, '${tag}')">⧉</button>` : ''}
                         </div>
                         <div class="element-name">${elem.currentName || '<em>[Unnamed Entity]</em>'}</div>
-                        <div class="element-class-badge">${elem.currentClass}</div>
+                        <div class="element-class-badge">${elem.isModified ? suggEsc(elem.originalClass) + ' → ' + suggEsc(elem.currentClass) : elem.currentClass}</div>${elem.isModified ? '<span class="reclassed-flag">ReClassed</span>' : ''}
+                        <div class="sugg-col"><span class="sugg-lbl">Suggested</span>${suggColumnHTML(elem)}</div>
                     </div>
                 `;
                 elementListContainer.appendChild(item);
@@ -1771,6 +1831,7 @@
             const size = selectedElementIds.size;
             selectionCountText.innerText = `${size} Selected`;
             updateApplyButtonState();
+            renderSelSuggestions();
             updateChangesPreview();
         }
 
@@ -1792,6 +1853,7 @@
             const userType = userdefinedType.value.trim();
             const pattern = renamePattern.value.trim();
             const desc = description.value.trim();
+            const learnElems = [];
 
             // Hoisted once (was previously computed per-element inside the loop) so
             // the fix #4 confirmation check below can reuse it without duplicating
@@ -1848,7 +1910,8 @@
                     // handled here. Apostrophe doubling is the concrete, verified bug;
                     // that's a separate, lower-priority concern.
                     elem.args[2] = stepEncodeString(updatedName); // Name
-                    elem.args[3] = stepEncodeString(desc); // Description
+                    if (!suggKeepDescription) elem.args[3] = stepEncodeString(desc); // Description (a suggestion click leaves it alone)
+                    learnElems.push(elem);
 
                     // Dynamic element parameter signature padding matching target schema requirements.
                     // Unrecognised (hand-typed) classes fall back to the generic IfcElement
@@ -1880,6 +1943,8 @@
                     }
                 }
             });
+
+            if (!isOverride) suggLearn(learnElems, targetCls, preType, userType);
 
             selectedElementIds.clear();
             selectAllCheckbox.checked = false;
@@ -1946,11 +2011,31 @@
                     previewListContainer.appendChild(card);
                 }
             }
+            suggAppendPreviewNote(targetCls, preType, userType);
         }
 
         // --- Optimized Asynchronous Export & Compilation Assembly ---
         async function exportIFC() {
             if (ifcLines.length === 0) return;
+
+            // The Save dialog must be opened straight from the button click. Browsers
+            // only allow it within a few seconds of a click, and compiling a large
+            // model can take longer than that -- so ask for the file location FIRST,
+            // then compile, then write.
+            const exportFileName = `ReClassified_${originalFileBaseName}.ifc`;
+            let saveHandle = null;
+            if (window.showSaveFilePicker) {
+                try {
+                    saveHandle = await window.showSaveFilePicker({
+                        suggestedName: exportFileName,
+                        types: [{ description: 'IFC Model', accept: { 'text/plain': ['.ifc'] } }]
+                    });
+                } catch (err) {
+                    if (err.name === 'AbortError') return; // user cancelled: nothing to do
+                    console.warn('Save dialog unavailable, falling back to a normal download:', err);
+                    saveHandle = null;
+                }
+            }
 
             showProgress("Compiling modified IFC...", 0, "Initializing compiler arrays...");
             await new Promise(r => setTimeout(r, 50));
@@ -1976,7 +2061,14 @@
 
             for (let i = 0; i < totalLines; i++) {
                 let line = ifcLines[i];
-                
+
+                // Header fix: a bare 'IFC4X3' schema name is not one that Bonsai /
+                // IfcOpenShell will open -- the published IFC 4.3 schema is
+                // IFC4X3_ADD2. Write that instead. Other schema names pass through.
+                if (line && line[0] !== '#' && line.indexOf('FILE_SCHEMA') !== -1) {
+                    line = line.replace(/(FILE_SCHEMA\s*\(\s*\(\s*')IFC4X3(')/i, '$1IFC4X3_ADD2$2');
+                }
+
                 // Process modified element injections using character checks
                 if (line && line[0] === '#') {
                     const eqIdx = line.indexOf('=');
@@ -2079,6 +2171,7 @@
 
             if (validationErrors.length > 0) {
                 hideProgress();
+                if (saveHandle && saveHandle.remove) { try { await saveHandle.remove(); } catch (e) { /* empty placeholder file may remain */ } }
                 const maxShown = 10;
                 const shown = validationErrors.slice(0, maxShown);
                 const more = validationErrors.length > maxShown ? `\n...and ${validationErrors.length - maxShown} more.` : '';
@@ -2090,28 +2183,14 @@
             await new Promise(r => setTimeout(r, 50));
 
             const blob = new Blob(exportLines, { type: 'text/plain' });
-            const exportFileName = `ReClassified_${originalFileBaseName}.ifc`;
-
-            // Force a native Save/Save-As dialog rather than relying on the
-            // browser's own download setting (which may silently drop the file
-            // straight into Downloads). showSaveFilePicker gives a real dialog;
-            // it's Chromium-only (Chrome/Edge), so browsers without it fall back
-            // to the standard anchor-download behaviour.
-            if (window.showSaveFilePicker) {
+            if (saveHandle) {
                 try {
-                    const handle = await window.showSaveFilePicker({
-                        suggestedName: exportFileName,
-                        types: [{ description: 'IFC Model', accept: { 'text/plain': ['.ifc'] } }]
-                    });
-                    const writable = await handle.createWritable();
+                    const writable = await saveHandle.createWritable();
                     await writable.write(blob);
                     await writable.close();
                 } catch (err) {
-                    // User cancelled the save dialog — treat as a no-op, not an error.
-                    if (err.name !== 'AbortError') {
-                        console.error('Save failed:', err);
-                        alert('Save failed: ' + err.message);
-                    }
+                    console.error('Save failed:', err);
+                    alert('Save failed: ' + err.message);
                 }
             } else {
                 const link = document.createElement('a');
@@ -2148,6 +2227,628 @@
                 handleFileSelected({ target: fileInput });
             }
         });
+        // ---- Built-in starter index (generated from IfcOpenShell docs + NZ trade words) ----
+        const SUGGEST_SEED = {"classes":{"IFCACTUATOR":{"d":"An actuator is a mechanical device for moving or controlling a mechanism or system. An actuator takes energy, usually created by air, electricity, or liquid, and converts that into some kind of motion.","w":["actuator"],"t":{"ELECTRICACTUATOR":"A device that electrically actuates a control element.","HANDOPERATEDACTUATOR":"A device that manually actuates a control element.","HYDRAULICACTUATOR":"A device that hydraulically actuates a control element.","PNEUMATICACTUATOR":"A device that pneumatically actuates a control element.","THERMOSTATICACTUATOR":"A device that thermostatically actuates a control element."}},"IFCAIRTERMINAL":{"d":"An air terminal is a terminating or origination point for the transfer of air between distribution system(s) and one or more spaces. It can also be used for the transfer of air between adjacent spaces.","w":["air","terminal"],"t":{"DIFFUSER":"An outlet discharging supply air in various directions and planes.","GRILLE":"A covering for any area through which air passes.","LOUVRE":"A rectilinear louvre.","REGISTER":"A grille typically equipped with a damper or control valve."}},"IFCAIRTERMINALBOX":{"d":"An air terminal box typically participates in an HVAC duct distribution system and is used to control or modulate the amount of air delivered to its downstream ductwork.","w":["air","terminal","box"],"t":{"CONSTANTFLOW":"Terminal box does not include a means to reset the volume automatically to an outside signal such as","VARIABLEFLOWPRESSUREDEPENDANT":"Terminal box includes a means to reset the volume automatically to a different control point in resp","VARIABLEFLOWPRESSUREINDEPENDANT":"Terminal box includes a means to reset the volume automatically to a different control point in resp"}},"IFCAIRTOAIRHEATRECOVERY":{"d":"An air-to-air heat recovery device employs a counter-flow heat exchanger between inbound and outbound air flow.","w":["air","to","air","heat","recovery"],"t":{"FIXEDPLATECOUNTERFLOWEXCHANGER":"Heat exchanger with moving parts and alternate layers of plates, separated and sealed from the exhau","FIXEDPLATECROSSFLOWEXCHANGER":"Heat exchanger with moving parts and alternate layers of plates, separated and sealed from the exhau","FIXEDPLATEPARALLELFLOWEXCHANGER":"Heat exchanger with moving parts and alternate layers of plates, separated and sealed from the exhau","HEATPIPE":"A passive energy recovery device with a heat pipe divided into evaporator and condenser sections.","ROTARYWHEEL":"A heat wheel with a revolving cylinder filled with an air-permeable medium having a large internal s","RUNAROUNDCOILLOOP":"A typical coil energy recovery loop places extended surface, finned tube water coils in the supply a","THERMOSIPHONCOILTYPEHEATEXCHANGERS":"Sealed systems that consist of an evaporator, a condenser, interconnecting piping, and an intermedia","THERMOSIPHONSEALEDTUBEHEATEXCHANGERS":"Sealed systems that consist of an evaporator, a condenser, interconnecting piping, and an intermedia","TWINTOWERENTHALPYRECOVERYLOOPS":"An air-to-liquid, liquid-to-air enthalpy recovery system with a sorbent liquid circulates continuous"}},"IFCALARM":{"d":"An alarm is a device that signals the existence of a condition or situation that is outside the boundaries of normal expectation or that activates such a device.","w":["alarm"],"t":{"BELL":"An audible alarm.","BREAKGLASSBUTTON":"An alarm activation mechanism in which a protective glass has to be broken to enable a button to be","LIGHT":"A visual alarm.","MANUALPULLBOX":"An alarm activation mechanism in which activation is achieved by a pulling action.","RAILWAYCROCODILE":"An electrical contact placed between the rails (in the four-foot way) to provide warnings in the loc","RAILWAYDETONATOR":"A coin-sized device that is used as a loud warning signal to train drivers.","SIREN":"An audible alarm.","WHISTLE":"An audible alarm."}},"IFCAUDIOVISUALAPPLIANCE":{"d":"An audio-visual appliance is a device that displays, captures, transmits, or receives audio or video.","w":["audio","visual","appliance"],"t":{"AMPLIFIER":"A device that receives an audio signal and amplifies it to play through speakers.","CAMERA":"A device that records images, either as a still photograph or as moving images known as videos or mo","COMMUNICATIONTERMINAL":"A communication terminal is an audio communication device that is usually installed along transporta","DISPLAY":"An electronic device that represents information in visual form such as a flat-panel display or tele","MICROPHONE":"An acoustic-to-electric transducer or sensor that converts sound into an electrical signal.","PLAYER":"A device that plays audio and/or video content directly or to another device, having fixed or remova","PROJECTOR":"An apparatus for projecting a picture on a screen.","RECEIVER":"A device that receives audio and/or video signals, switches sources, and amplifies signals to play t","RECORDINGEQUIPMENT":"A recording equipment is a device that records telephone calls or other types of audio data.","SPEAKER":"A loudspeaker, speaker, or speaker system is an electroacoustical transducer that converts an electr","SWITCHER":"A device that receives audio and/or video signals, switches sources, and transmits signals to downst","TELEPHONE":"A telecommunications device that is used to transmit and receive sound, and optionally video.","TUNER":"An electronic receiver that detects, demodulates, and amplifies transmitted signals."}},"IFCBEAM":{"d":"An IfcBeam is typically a horizontal, or nearly horizontal, structural member that is capable of withstanding load primarily by resisting bending.","w":["beam"],"t":{"BEAM":"A standard beam usually used horizontally.","CORNICE":"A non-loadbearing beam on the longitudinal edge of bridge slab, usually encasing installations.","DIAPHRAGM":"End portion of a girder transmitting loads to supports and providing moment resistance to adjoining","EDGEBEAM":"A beam on the longitudinal edge of bridge slab, usually concrete, providing additional stiffening an","GIRDER_SEGMENT":"A segment of a girder (e.g. each span of a continuous girder).","HATSTONE":"A beam on top of a retaining wall or a wing wall, preventing earth movement.","HOLLOWCORE":"A wide often prestressed beam with a hollow-core profile that usually serves as a slab component.","JOIST":"A beam used to support a floor or ceiling.","LINTEL":"A beam or horizontal piece of material over an opening (e.g.","PIERCAP":"A transversal beam on top of a pier (on a single column or extending from one column of a pier to an","SPANDREL":"A tall beam placed on the facade of a building.","T_BEAM":"A beam that forms part of a slab construction and acts together with the slab which it carries."}},"IFCBEAMSTANDARDCASE":{"d":"The standard beam, IfcBeamStandardCase, defines a beam with certain constraints for the provision of material usage, parameters and with certain constraints for the geometric representation.","w":["beam","standard","case"],"t":{"BEAM":"","HOLLOWCORE":"","JOIST":"","LINTEL":"","SPANDREL":"","T_BEAM":""}},"IFCBEARING":{"d":"Type of building element that is usually used to transmit loads from superstructure to substructure, and usually allowing movement (displacement or rotation) in one or more degrees of freedom.","w":["bearing"],"t":{"CYLINDRICAL":"The bearing functionality is provided by cylinder in a concave cylinder.","DISK":"A disk bearing consist of an elastomeric disc between two metal plates.","ELASTOMERIC":"A pad bearing which carries vertical load by contact stresses between a sheet of sliding material an","GUIDE":"A bearing that ensures that the structure maintains the correct location or expansion/contraction pa","POT":"A bearing which carries vertical load by compression of an (elastomeric) disc confined in a (steel)","ROCKER":"The bearing functionality is provided by a rocker construction.","ROLLER":"The bearing functionality is provided by one or more rollers that are placed between two plates.","SPHERICAL":"The bearing functionality is provided by convex dome in a concave basin."}},"IFCBOILER":{"d":"A boiler is a closed, pressure-rated vessel in which water or other fluid is heated using an energy source such as natural gas, heating oil, or electricity.","w":["boiler"],"t":{"STEAM":"Steam boiler.","WATER":"Water boiler."}},"IFCBOREHOLE":{"d":"Representation of the concept of a linear geological and geotechnical model, usually an interpretation but sometimes created direct from ground penetrating measurement The assembly may contain one of more strata and other elements","w":["borehole"]},"IFCBUILDINGELEMENTPART":{"d":"IfcBuildingElementPart represents major components as subordinate parts of a building element. Typical usage examples include precast concrete sandwich walls, where the layers may have different geometry representations.","w":["building","element","part"],"t":{"APRON":"A form of scour protection consisting of timber, concrete, riprap, paving, or other construction pla","ARMOURUNIT":"A large quarry stone or concrete shaped unit used as erosion prevention on slopes such as revetments","INSULATION":"The part provides thermal insulation, for example as insulation layer between wall panels in sandwic","PRECASTPANEL":"The part is a precast panel, usually as an internal or external layer in a sandwich wall panel.","SAFETYCAGE":"Safety cages are an assembly of circular and vertical bars that are fastened to the stiles of fixed"}},"IFCBUILDINGELEMENTPROXY":{"d":"The IfcBuildingElementProxy is a proxy definition that provides the same functionality as subtypes of IfcBuiltElement, but without having a predefined meaning of the special type of building element it represents.","w":["building","element","proxy"],"t":{"COMPLEX":"Not used - kept for upward compatibility.","ELEMENT":"Not used - kept for upward compatibility.","PARTIAL":"Not used - kept for upward compatibility.","PROVISIONFORSPACE":"The proxy denotes a provision for space (e.g.","PROVISIONFORVOID":"The proxy denotes a provision for voids (a proposed opening not applied as void yet)."}},"IFCBUILTELEMENT":{"d":"The built element comprises all elements that are primarily part of the construction of a built facility, i.e., its structural and space separating system.","w":["built","element"]},"IFCBURNER":{"d":"A burner is a device that converts fuel into heat through combustion. It includes gas, oil, and wood burners.","w":["burner"]},"IFCCABLECARRIERFITTING":{"d":"A cable carrier fitting is a fitting that is placed at junction or transition in a cable carrier system.","w":["cable","carrier","fitting"],"t":{"BEND":"A fitting that changes the route of the cable carrier.","CONNECTOR":"Connector fitting, typically used to join two ports together within a flow distribution system (e.g.","CROSS":"A fitting at which two branches are taken from the main route of the cable carrier simultaneously.","JUNCTION":"A fitting with typically more than two ports used to redistribute flow among the ports and/or to cha","REDUCER":"A fitting that changes the physical size of the main route of the cable carrier.","TEE":"A fitting at which a branch is taken from the main route of the cable carrier.","TRANSITION":"A fitting with typically two ports having different shapes or sizes."}},"IFCCABLECARRIERSEGMENT":{"d":"A cable carrier segment is a flow segment that is specifically used to carry and support cabling.","w":["cable","carrier","segment"],"t":{"CABLEBRACKET":"A cable bracket is a horizontal cable support fixed at one end only, spaced at intervals, on which c","CABLELADDERSEGMENT":"An open carrier segment on which cables are carried on a ladder structure.","CABLETRAYSEGMENT":"A (typically) open carrier segment onto which cables are laid.","CABLETRUNKINGSEGMENT":"An enclosed carrier segment with one or more compartments into which cables are placed.","CATENARYWIRE":"A catenary wire is a longitudinal wire supporting the grooved contact wires either directly or indir","CONDUITSEGMENT":"An enclosed tubular carrier segment through which cables are pulled.","DROPPER":"A dropper is a cable carrier used to suspend cable from another cable."}},"IFCCABLEFITTING":{"d":"A cable fitting is a fitting that is placed at a junction, transition or termination in a cable system.","w":["cable","fitting"],"t":{"CONNECTOR":"A fitting that joins two cable segments of the same connector type (though potentially different gen","ENTRY":"A fitting that begins a cable segment at a non-electrical element such as a grounding clamp attached","EXIT":"A fitting that ends a cable segment at a non-electrical element such as a grounding clamp attached t","FANOUT":"A fan out is a special cable fitting that provides a safe transition from multi-fiber cable units to","JUNCTION":"A fitting that joins three or more segments of arbitrary connector types for signal splitting or mul","TRANSITION":"A fitting that joins two cable segments of different connector types."}},"IFCCABLESEGMENT":{"d":"A cable segment is a flow segment used to carry electrical power, data, or telecommunications signals.","w":["cable","segment"],"t":{"BUSBARSEGMENT":"Electrical conductor that makes a common connection between several electrical circuits.","CABLESEGMENT":"Cable with a specific purpose to lead electric current within a circuit or any other electric constr","CONDUCTORSEGMENT":"A single linear element within a cable or an exposed wire (such as for grounding) with the specific","CONTACTWIRESEGMENT":"An electric conductor of an overhead contact line with which the current collectors make contact.","CORESEGMENT":"A self contained element of a cable that comprises one or more conductors and sheathing.The core of","FIBERSEGMENT":"A fiber segment is an individual optical fiber used in telecommunication systems to transmit data by","FIBERTUBE":"A fiber tube is semi-rigid hollow plastic tube with a very small radius that houses and protects a c","OPTICALCABLESEGMENT":"An optical cable segment is a cable segment that contains a variable number of optical fiber segment","STITCHWIRE":"A stitch wire consists of auxiliary wires and different components (clamp) used in stitched suspensi","WIREPAIRSEGMENT":"A pair of conductors contained in a copper cable."}},"IFCCAISSONFOUNDATION":{"d":"CaissonFoundation essentially is a hollow box that can be either open or closed.","w":["caisson","foundation"],"t":{"CAISSON":"Closed box.","WELL":"Open box."}},"IFCCHAMFEREDGEFEATURE":{"d":"An edge feature with a chamfered cross section shape.","w":["chamfer","edge","feature"]},"IFCCHILLER":{"d":"A chiller is a device used to remove heat from a liquid via a vapor-compression or absorption refrigeration cycle to cool a fluid, typically water or a mixture of water and glycol.","w":["chiller"],"t":{"AIRCOOLED":"Air cooled chiller.","HEATRECOVERY":"Heat recovery chiller.","WATERCOOLED":"Water cooled chiller."}},"IFCCHIMNEY":{"d":"Chimneys are typically vertical, or as near as vertical, parts of the construction of a building and part of the building fabric. Often constructed by pre-cast or insitu concrete, today seldom by bricks.","w":["chimney"]},"IFCCIVILELEMENT":{"d":"An IfcCivilElement is a generalization of all elements within a civil engineering works that cannot be represented as BuildingElements, DistributionElements or GeographicElements.","w":["civil","element"]},"IFCCOIL":{"d":"A coil is a device used to provide heat transfer between non-mixing media.","w":["coil"],"t":{"DXCOOLINGCOIL":"Cooling coil using a refrigerant to cool the air stream directly.","ELECTRICHEATINGCOIL":"Heating coil using electricity as a heating source.","GASHEATINGCOIL":"Heating coil using gas as a heating source.","HYDRONICCOIL":"Cooling or Heating coil that uses a hydronic fluid as a cooling or heating source.","STEAMHEATINGCOIL":"Heating coil using steam as heating source.","WATERCOOLINGCOIL":"Cooling coil using chilled water. HYDRONICCOIL supercedes this enumerator.","WATERHEATINGCOIL":"Heating coil using hot water as a heating source. HYDRONICCOIL supercedes this enumerator."}},"IFCCOLUMN":{"d":"An IfcColumn is a vertical structural or architectural member which often is aligned with a structural grid intersection.","w":["column"],"t":{"COLUMN":"A usually vertical member that may be load bearing and requiring resistance to vertical forces by co","PIERSTEM":"An individual vertical part of a pier, may be a simple column, i.e.","PIERSTEM_SEGMENT":"A vertical segment of a pier column.","PILASTER":"A column element embedded within a wall that can be required to be load bearing but may also only be","STANDCOLUMN":"A column transmitting vertical loads from a superstructure to an arch below it."}},"IFCCOLUMNSTANDARDCASE":{"d":"The standard column, IfcColumnStandardCase, defines a column with certain constraints for the provision of material usage, parameters and with certain constraints for the geometric representation.","w":["column","standard","case"],"t":{"COLUMN":"","PILASTER":""}},"IFCCOMMUNICATIONSAPPLIANCE":{"d":"A communications appliance transmits and receives electronic or digital information as data or sound.","w":["communications","appliance"],"t":{"ANTENNA":"A transducer designed to transmit or receive electromagnetic waves.","AUTOMATON":"A self-acting artificial device, the behaviour of which is governed either in a stepwise manner by g","COMPUTER":"A desktop, laptop, tablet, or other type of computer that can be moved from one place to another and","FAX":"A machine that has the primary function of transmitting a facsimile copy of printed matter using a t","GATEWAY":"A gateway connects multiple network segments with different protocols at all layers (layers 1-7) of","INTELLIGENTPERIPHERAL":"An intelligent peripheral is a device that offers a variety of specialized resources according to th","IPNETWORKEQUIPMENT":"An IP network equipment is a device that provides IP data transmission channel for telecom subsystem","LINESIDEELECTRONICUNIT":"The lineside electronic unit (LEU) is the interface between the balise and interlocking in railway.","MODEM":"A modem (from modulator-demodulator) is a device that modulates an analog carrier signal to encode d","NETWORKAPPLIANCE":"A network appliance performs a dedicated function such as firewall protection, content filtering, lo","NETWORKBRIDGE":"A network bridge connects multiple network segments at the data link layer (layer 2) of the OSI mode","NETWORKHUB":"A network hub connects multiple network segments at the physical layer (layer 1) of the OSI model.","OPTICALLINETERMINAL":"An optical line terminal is a service provider endpoint of a passive or active optical network.","OPTICALNETWORKUNIT":"An optical network unit is a kind of optical transmission network connection equipment which is inst","PRINTER":"A machine that has the primary function of printing text and/or graphics onto paper or other media.","RADIOBLOCKCENTER":"A radio block center is a specialised computing device in railway with specification for generating","REPEATER":"A repeater is an electronic device that receives a signal and retransmits it at a higher level and/o","ROUTER":"A router is a networking device whose software and hardware are usually tailored to the tasks of rou","SCANNER":"A machine that has the primary function of scanning the content of printed matter and converting it","TELECOMMAND":"A system sending command to control and monitor the switches and circuit breakers or systems directl","TELEPHONYEXCHANGE":"A telephony exchange is a device that ensures the routing of telephone calls and communications.","TRANSITIONCOMPONENT":"A transition component is a minor active device that converts electric signals to optical signals at","TRANSPONDER":"A transponder is a communication, monitoring, or control device that, upon receiving a signal, emits","TRANSPORTEQUIPMENT":"A transport equipment is a network element responsible for providing functionality of transport, mul"}},"IFCCOMPRESSOR":{"d":"A compressor is a device that compresses a fluid typically used in a refrigeration circuit.","w":["compressor"],"t":{"BOOSTER":"Positive-displacement reciprocating compressor where pressure is increased by a booster.","DYNAMIC":"The pressure of refrigerant vapor is increased by a continuous transfer of angular momentum from a r","HERMETIC":"Positive-displacement reciprocating compressor where the motor and compressor are contained within t","OPENTYPE":"Positive-displacement reciprocating compressor where the shaft extends through a seal in the crankca","RECIPROCATING":"Positive-displacement compressor using a piston driven by a connecting rod from a crankshaft.","ROLLINGPISTON":"Positive-displacement rotary compressor using a roller mounted on the eccentric of a shaft with a si","ROTARY":"Positive-displacement compressor using a roller or rotor device.","ROTARYVANE":"Positive-displacement rotary compressor using a roller mounted on the eccentric of a shaft with mult","SCROLL":"Positive-displacement compressor using two inter-fitting, spiral-shaped scroll members.","SEMIHERMETIC":"Positive-displacement reciprocating compressor where the hermetic compressors use bolted constructio","SINGLESCREW":"Positive-displacement rotary compressor using a single cylindrical main rotor that works with a pair","SINGLESTAGE":"Positive-displacement reciprocating compressor where vapor is compressed in a single stage.","TROCHOIDAL":"Positive-displacement compressor using a rolling motion of one circle outside or inside the circumfe","TWINSCREW":"Positive-displacement rotary compressor using two mating helically grooved rotors, male (lobes) and","WELDEDSHELLHERMETIC":"Positive-displacement reciprocating compressor where the motor compressor is mounted inside a steel"}},"IFCCONDENSER":{"d":"A condenser is a device that is used to dissipate heat, typically by condensing a substance such as a refrigerant from its gaseous to its liquid state.","w":["condenser"],"t":{"AIRCOOLED":"A condenser in which heat is transferred to an air-stream.","EVAPORATIVECOOLED":"A condenser that is cooled evaporatively.","WATERCOOLED":"Water-cooled condenser with unspecified operation.","WATERCOOLEDBRAZEDPLATE":"Water-cooled condenser with plates brazed together to form an assembly of separate channels.","WATERCOOLEDSHELLCOIL":"Water-cooled condenser with cooling water circulated through one or more continuous or assembled coi","WATERCOOLEDSHELLTUBE":"Water-cooled condenser with cooling water circulated through one or more tubes contained within the","WATERCOOLEDTUBEINTUBE":"Water-cooled condenser consisting of one or more assemblies of two tubes, one within the other."}},"IFCCONTROLLER":{"d":"A controller is a device that monitors inputs and controls outputs within a building automation system.","w":["controller"],"t":{"FLOATING":"Output increases or decreases at a constant or accelerating rate.","MULTIPOSITION":"Output is discrete value, can be one of three or more values.","PROGRAMMABLE":"Output is programmable such as Discrete Digital Control (DDC).","PROPORTIONAL":"Output is proportional to the control error and optionally time integral and derivative.","TWOPOSITION":"Output can be either on or off."}},"IFCCONVEYORSEGMENT":{"d":"A conveyor segment defines an occurrence of a flow segment/ continuous run within a conveyor system that joins two sections of the system.","w":["conveyor","segment"],"t":{"BELTCONVEYOR":"An endless belt for carrying material without stretching.","BUCKETCONVEYOR":"A conveyor in the form of connected buckets or segments that move in a continuous loop","CHUTECONVEYOR":"Gravity-operated conveyor where media descends through a trough or chute.","SCREWCONVEYOR":"composed of a longitudinal screw in a trough or pipe that rotates to force media through the segment"}},"IFCCOOLEDBEAM":{"d":"A cooled beam (or chilled beam) is a device typically used to cool air by circulating a fluid such as chilled water through exposed finned tubes above a space.","w":["cooled","beam"],"t":{"ACTIVE":"An active or ventilated cooled beam provides cooling (and heating) but can also function as an air t","PASSIVE":"A passive or static cooled beam provides cooling (and heating) to a room or zone."}},"IFCCOOLINGTOWER":{"d":"A cooling tower is a device which rejects heat to ambient air by circulating a fluid such as water through it to reduce its temperature by partial evaporation.","w":["cooling","tower"],"t":{"MECHANICALFORCEDDRAFT":"Air flow is produced by a mechanical device, typically one or more fans, located on the inlet air si","MECHANICALINDUCEDDRAFT":"Air flow is produced by a mechanical device, typically one or more fans, located on the air outlet s","NATURALDRAFT":"Air flow is produced naturally."}},"IFCCOURSE":{"d":"A built element whose length greatly exceeds its thickness and often also its width, usually of a single material laid on site on top of another horizontal or nearly horizontal built element.","w":["course"],"t":{"ARMOUR":"An Aggregate layer whose primary function is to protect against erosion of the underlying material b","BALLASTBED":"Layer composed of broken stones under the sleepers.","CORE":"A core course is the bulk internal structure of aggregate structures.","FILTER":"An Intermediate layer whose primary function is to prevent the washing through of fine materials.","PAVEMENT":"A layer within a pavement structure that forms a paved area or road.","PROTECTION":"Layer with the primary task to provide protection against erosion and scour."}},"IFCCOVERING":{"d":"A covering is an element which covers some part of another element and is fully dependent on that other element. The IfcCovering defines the occurrence of a covering type, that (if given) is expressed by the IfcCoveringType.","w":["covering"],"t":{"CEILING":"The covering is used to represent a ceiling.","CLADDING":"The covering is used to represent a cladding.","COPING":"A protective capping or covering of a wall or a parapet.","FLOORING":"The covering is used to represent a flooring.","INSULATION":"The covering is used to insulate an element for thermal or acoustic purposes.","MEMBRANE":"An impervious layer that could be used for e.g.","MOLDING":"The covering is used to represent a molding being a strip of material to cover the transition of sur","ROOFING":"The covering is used to represent a roof covering.","SKIRTINGBOARD":"The covering is used to represent a skirting board being a strip of material to cover the transition","SLEEVING":"The covering is used to isolate a distribution element from a space in which it is contained.","TOPPING":"A layer of material used for leveling or flattening a surface.","WRAPPING":"The covering is used for wrapping particularly of distribution elements using tape."}},"IFCCURTAINWALL":{"d":"A curtain wall is a wall of a building which is an assembly of components, hung from the edge of the floor/roof structure rather than bearing on a floor.","w":["curtain","wall"]},"IFCDAMPER":{"d":"A damper typically participates in an HVAC duct distribution system and is used to control or modulate the flow of air.","w":["damper"],"t":{"BACKDRAFTDAMPER":"Damper used for purposes of manually balancing pressure differences.","BALANCINGDAMPER":"Backdraft damper used to restrict the movement of air in one direction.","BLASTDAMPER":"Blast damper used to prevent protect occupants and equipment against overpressures resultant of an e","CONTROLDAMPER":"Control damper used to modulate the flow of air by adjusting the position of the blades.","FIREDAMPER":"Fire damper used to prevent the spread of fire for a specified duration.","FIRESMOKEDAMPER":"Combination fire and smoke damper used to prevent the spread of fire and smoke.","FUMEHOODEXHAUST":"Fume hood exhaust damper. Commonly operated by actuator.","GRAVITYDAMPER":"Gravity damper closes from the force of gravity. Commonly operated by gravitational weight.","GRAVITYRELIEFDAMPER":"Gravity-relief damper used to allow air to move upon a buildup of enough pressure to overcome the gr","RELIEFDAMPER":"Relief damper used to allow air to move upon a buildup of a specified pressure differential.","SMOKEDAMPER":"Smoke damper used to prevent the spread of smoke."}},"IFCDEEPFOUNDATION":{"d":"Deep foundation is a type of foundation that transfers loads deeper than shallow foundation below the soft soils not capable of bearing the above structure.","w":["deep","foundation"]},"IFCDISCRETEACCESSORY":{"d":"A discrete accessory is a representation of different kinds of accessories included in or added to elements.","w":["discrete","accessory"],"t":{"ANCHORPLATE":"An accessory consisting of a steel plate, shear stud connectors or welded-on rebar which is embedded","BIRDPROTECTION":"A device that prevents a sitting down of birds at electrically critical points and thus birds are pr","BRACKET":"An L-shaped or similarly shaped accessory attached in a corner between elements to hold them togethe","CABLEARRANGER":"A cable arranger is a flexible accessory or a part of a component placed around cables to arrange an","ELASTIC_CUSHION":"A track elastic cushion is a kind of layer set on grooved sides of a concrete base, which is used fo","EXPANSION_JOINT_DEVICE":"Assembly connection element between construction elements to allow for thermic differential expansio","FILLER":"Sealant, gap filler rod, packing material or other used to close a gap.","FLASHING":"Construction material used to manage the passage of water around objects.","INSULATOR":"A device designed to support and insulate a conductive element.","LOCK":"A lock is a mechanical or electronic fastening device that is released either by a physical object (","PANEL_STRENGTHENING":"A component that minimizes pump effects of the substructure.","POINTMACHINEMOUNTINGDEVICE":"Point machine mounting device.","POINT_MACHINE_LOCKING_DEVICE":"Point machine locking device.","RAILBRACE":"A rail component that prevents rails from tipping and twisting.","RAILPAD":"A non-metallic pad placed between rail and baseplate or rail and sleeper, bearer or slab.","RAIL_LUBRICATION":"A device that prevents wearing of the rails throughout the flange of wheel to reduce noise emissions","RAIL_MECHANICAL_EQUIPMENT":"A rail mechanical equipment is a mechnical equipment installed at railside, like blocking device, sp","SHOE":"A column shoe or a beam shoe (beam hanger) used to support or secure an element.","SLIDINGCHAIR":"A component which supports and retains the stock rail and a flat surface upon which the foot of the","SOUNDABSORPTION":"A component in the track for sound absorption and may also absorb vibrations.","TENSIONINGEQUIPMENT":"An equipment used to maintain the tension of conductors or cables."}},"IFCDISTRIBUTIONBOARD":{"d":"A distribution board is a flow controller in which instances of electrical or communication devices are brought together at a single place for a particular purpose.","w":["distribution","board"],"t":{"CONSUMERUNIT":"A distribution point on the incoming electrical supply, typically in domestic premises, at which pro","DISPATCHINGBOARD":"A distribution point at which voice and data communication signals are managed between communication","DISTRIBUTIONBOARD":"A distribution point at which connections are made for distribution of electrical circuits usually t","DISTRIBUTIONFRAME":"A distribution frame is used to interconnect and manage wiring between active equipment and subscrib","MOTORCONTROLCENTRE":"A distribution point at which starting and control devices for major plant items are located.","SWITCHBOARD":"A distribution point at which switching devices are located."}},"IFCDISTRIBUTIONCHAMBERELEMENT":{"d":"A distribution chamber element defines a place at which distribution systems and their constituent elements may be inspected or through which they may travel.","w":["distribution","chamber","element"],"t":{"FORMEDDUCT":"Space formed in the ground for the passage of pipes, cables, ducts.","INSPECTIONCHAMBER":"Chamber constructed on a drain, sewer or pipeline with a removable cover that permits visible inspec","INSPECTIONPIT":"Recess or chamber formed to permit access for inspection of substructure and services.","MANHOLE":"Chamber constructed on a drain, sewer or pipeline with a removable cover that permits the entry of a","METERCHAMBER":"Chamber that houses a meter(s).","SUMP":"Recessed or small chamber into which liquid is drained to facilitate its collection for removal.","TRENCH":"Excavated chamber, the length of which typically exceeds the width.","VALVECHAMBER":"Chamber that houses a valve(s)."}},"IFCDISTRIBUTIONCONTROLELEMENT":{"d":"The distribution element IfcDistributionControlElement defines occurrence elements of a building automation control system that are used to impart control over elements of a distribution system.","w":["distribution","control","element"]},"IFCDISTRIBUTIONELEMENT":{"d":"IfcDistributionElement is a generalization of all elements that participate in a distribution system. Typical examples of IfcDistributionElement entities are (among others):","w":["distribution","element"]},"IFCDISTRIBUTIONFLOWELEMENT":{"d":"The distribution element IfcDistributionFlowElement defines occurrence elements of a distribution system that facilitate the distribution of energy or matter, such as air, water or power.","w":["distribution","flow","element"]},"IFCDOOR":{"d":"The door is a built element that is predominately used to provide controlled access for people, goods, animals and vehicles.","w":["door"],"t":{"BOOM_BARRIER":"A boom barrier (also known as a boom gate) is a bar, or pole pivoted to allow the boom to block vehi","DOOR":"A standard door usually within a wall opening, as a door panel in a curtain wall, or as a \"free stan","GATE":"A gate is a point of entry into a space usually within an opening in a fence.","TRAPDOOR":"A special door that lies horizonally in a slab opening. Often used for accessing cellar or attic.","TURNSTILE":"A mechanical gate consisting of revolving arms, allowing only one person at a time to pass through."}},"IFCDOORSTANDARDCASE":{"d":"The standard door, IfcDoorStandardCase, defines a door with certain constraints for the provision of operation types, opening directions, frame and lining parameters, and with certain constraints for the geometric representation.","w":["door","standard","case"],"t":{"DOOR":"","GATE":"","TRAPDOOR":""}},"IFCDUCTFITTING":{"d":"A duct fitting is a junction or transition in a ducted flow distribution system or used to connect duct segments, resulting in changes in flow characteristics to the fluid such as direction and flow rate.","w":["duct","fitting"],"t":{"BEND":"A fitting with typically two ports used to change the direction of flow between connected elements.","CONNECTOR":"Connector fitting, typically used to join two ports together within a flow distribution system (e.g.","ENTRY":"Entry fitting, typically unconnected at one port and connected to a flow distribution system at the","EXIT":"Exit fitting, typically unconnected at one port and connected to a flow distribution system at the o","JUNCTION":"A fitting with typically more than two ports used to redistribute flow among the ports and/or to cha","OBSTRUCTION":"A fitting with typically two ports used to obstruct or restrict flow between the connected elements","TRANSITION":"A fitting with typically two ports having different shapes or sizes."}},"IFCDUCTSEGMENT":{"d":"A duct segment is used to typically join two sections of duct network.","w":["duct","segment"],"t":{"FLEXIBLESEGMENT":"A flexible segment is a continuous non-linear segment of duct that can be deformed and change the di","RIGIDSEGMENT":"A rigid segment is a continuous linear segment of duct that cannot be deformed."}},"IFCDUCTSILENCER":{"d":"A duct silencer is a device that is typically installed inside a duct distribution system for the purpose of reducing the noise levels from air movement, fan noise, etc.","w":["duct","silencer"],"t":{"FLATOVAL":"Flat-oval shaped duct silencer type.","RECTANGULAR":"Rectangular shaped duct silencer type.","ROUND":"Round duct silencer type."}},"IFCEARTHWORKSCUT":{"d":"The resulting void from modification of existing terrain or road structure by excavation or by other means of removing material.","w":["earthworks","cut"],"t":{"BASE_EXCAVATION":"Excavation for basements of buildings, abutments of bridges or similar structures either partially o","CUT":"Excavation where soil or rock below topsoil is cut to the depth required for the construction of fac","DREDGING":"Underwater excavation to recover material or to create a greater depth of water.","EXCAVATION":"General type of excavation when more accurate type is not specified.","OVEREXCAVATION":"Excavation that goes beyond the depth required for construction, in order to replace unsuitable mate","PAVEMENTMILLING":"Removal of expired material from top of pavement to be replaced by new material.","STEPEXCAVATION":"Removal of the soft part of the existing road slope, where it is dug into steps, when widening a roa","TOPSOILREMOVAL":"Excavation where the topmost layer of soil containing organic material is cut or stripped.","TRENCH":"Excavation whose length greatly exceeds the depth and width."}},"IFCEARTHWORKSELEMENT":{"d":"A type of built element created by earthwork activities to build subgrade, to raise the level of the ground in general or reinforce or stabilize soil by some mechanical or chemical method.","w":["earthworks","element"]},"IFCEARTHWORKSFILL":{"d":"A type of earthworks element created by earthwork activities to build subgrade or to raise the level of the ground in general.","w":["earthworks","fill"],"t":{"BACKFILL":"Fill behind retaining walls or other structures such as quays, behind abutments and bridges.","COUNTERWEIGHT":"Embankment built on the side of the main road structure to reduce the settlement of the road.","EMBANKMENT":"Predominantly longitudinal type of earthworks element with no other particular assigned type accordi","SLOPEFILL":"Side slope (batter) fill abutting the road structure or back slope fill.","SUBGRADE":"Type of earthworks element forming the structure below pavement and above natural soil.","SUBGRADEBED":"Upper part of the soil, natural or constructed, that supports the loads transmitted by the overlying","TRANSITIONSECTION":"Section of subgrade to ensure the consistency of stiffness and prevent uneven settlement."}},"IFCELECTRICALELEMENT":{"d":"Generalization of all electrical related objects.","w":["electrical","element"]},"IFCELECTRICAPPLIANCE":{"d":"An electric appliance is a device intended for consumer usage that is powered by electricity.","w":["electric","appliance"],"t":{"DISHWASHER":"An appliance that has the primary function of washing dishes.","ELECTRICCOOKER":"An electrical appliance that has the primary function of cooking food (including oven, hob, grill).","FREESTANDINGELECTRICHEATER":"An electrical appliance that is used occasionally to provide heat.","FREESTANDINGFAN":"An electrical appliance that is used occasionally to provide ventilation.","FREESTANDINGWATERCOOLER":"A small, local electrical appliance for cooling water.","FREESTANDINGWATERHEATER":"A small, local electrical appliance for heating water.","FREEZER":"An electrical appliance that has the primary function of storing food at temperatures below the free","FRIDGE_FREEZER":"An electrical appliance that combines the functions of a freezer and a refrigerator through the prov","HANDDRYER":"An electrical appliance that has the primary function of drying hands.","KITCHENMACHINE":"A specialized appliance used in commercial kitchens such as a mixer.","MICROWAVE":"An electrical appliance that has the primary function of cooking food using microwaves.","PHOTOCOPIER":"A machine that has the primary function of reproduction of printed matter.","REFRIGERATOR":"An electrical appliance that has the primary function of storing food at low temperature but above t","TUMBLEDRYER":"An electrical appliance that has the primary function of drying clothes.","VENDINGMACHINE":"An appliance that stores and vends goods including food, drink, tickets, and goods of various types.","WASHINGMACHINE":"An appliance that has the primary function of washing clothes."}},"IFCELECTRICDISTRIBUTIONBOARD":{"d":"A distribution board is a flow controller in which instances of electrical devices are brought together at a single place for a particular purpose.","w":["electric","distribution","board"],"t":{"CONSUMERUNIT":"A distribution point on the incoming electrical supply, typically in domestic premises, at which pro","DISTRIBUTIONBOARD":"A distribution point at which connections are made for distribution of electrical circuits usually t","MOTORCONTROLCENTRE":"A distribution point at which starting and control devices for major plant items are located.","SWITCHBOARD":"A distribution point at which switching devices are located."}},"IFCELECTRICDISTRIBUTIONPOINT":{"d":"An IfcElectricDistributionPoint is a flow controller in which instances of electrical devices are brought together at a single place for a particular purpose","w":["electric","distribution","point"]},"IFCELECTRICFLOWSTORAGEDEVICE":{"d":"An electric flow storage device is a device in which electrical energy is stored and from which energy may be progressively released.","w":["electric","flow","storage","device"],"t":{"BATTERY":"A device for storing energy in chemical form so that it can be released as electrical energy.","CAPACITOR":"A device that stores electric charge when an external power supply is present using the electrical p","CAPACITORBANK":"A device that stores electrical energy when an external power supply is present using the electrical","COMPENSATOR":"A device that is used to fix or adjust the parameter of electric energy, such as voltage loss, power","HARMONICFILTER":"A device that constantly injects currents that precisely correspond to the harmonic components drawn","INDUCTOR":"A device used in circuits or power systems due to their inductance, acting as a component of electri","INDUCTORBANK":"A device that stores electrical energy in a magnetic field using electrical property of inductance.","RECHARGER":"A recharger or battery charger is a device used to put energy into a secondary cell or rechargeable","UPS":"A device that provides a time limited alternative source of power supply in the event of failure of"}},"IFCELECTRICFLOWTREATMENTDEVICE":{"d":"An electric flow treatment device is used to remove unwanted matter from an electric or electronic signal in a flow distribution system.","w":["electric","flow","treatment","device"],"t":{"ELECTRONICFILTER":"Linear two-port device designed to transmit spectral components of the input quantity according to a"}},"IFCELECTRICGENERATOR":{"d":"An electric generator is an engine that is a machine for converting mechanical energy into electrical energy.","w":["electric","generator"],"t":{"CHP":"Combined heat and power supply, used not only as a source of electric energy but also as a heating s","ENGINEGENERATOR":"Electrical generator with a fuel-driven engine, for example a diesel-driven emergency power supply.","STANDALONE":"Electrical generator which does not include its source of kinetic energy, that is, a motor, engine,"}},"IFCELECTRICMOTOR":{"d":"An electric motor is an engine that is a machine for converting electrical energy into mechanical energy.","w":["electric","motor"],"t":{"DC":"A motor using either generated or rectified Direct Current (DC) power.","INDUCTION":"An alternating current motor in which the primary winding on one member (usually the stator) is conn","POLYPHASE":"A two or three-phase induction motor in which the windings, one for each phase, are evenly divided b","RELUCTANCESYNCHRONOUS":"A synchronous motor with a special rotor design which directly lines the rotor up with the rotating","SYNCHRONOUS":"A motor that operates at a constant speed up to full load."}},"IFCELECTRICTIMECONTROL":{"d":"An electric time control is a device that applies control to the provision or flow of electrical energy over time.","w":["electric","time","control"],"t":{"RELAY":"Electromagnetically operated contactor for making or breaking a control circuit.","TIMECLOCK":"A control that causes action to occur at set times.","TIMEDELAY":"A control that causes action to occur following a set duration."}},"IFCELEMENTASSEMBLY":{"d":"The IfcElementAssembly represents complex element assemblies aggregated from several elements, such as discrete elements, building elements, or other elements.","w":["element","assembly"],"t":{"ABUTMENT":"A bridge abutment built up of walls, beams, slabs etc.","ACCESSORY_ASSEMBLY":"Assembled accessories or components.","ARCH":"A curved structure.","BEAM_GRID":"Interconnected beams, located in one (typically horizontal) plane.","BRACED_FRAME":"A rigid frame with additional bracing members.","CROSS_BRACING":"A Structural linear member or assembly of members inside a box girder or between girders, typically","DECK":"A platform (such as floor or bridge deck) built up of beams, slabs.","DILATATIONPANEL":"Device which permits longitudinal relative rail movement of two adjacent rails, while maintaining co","ENTRANCEWORKS":"An assembly forming the support structure of a chamber (lock, dock) gate and associated elements, pl","GIRDER":"A beam-like superstructure, such as bridge main girder extending between abutments and piers built u","GRID":"A framework of spaced cables or bars that are parallel to or cross each other.","MAST":"An assembly of plates, members, cables or fasteners that form a vertical structure for the support o","PIER":"An intermediate support e.g. in a bridge, built up of walls, columns, beams etc.","PYLON":"A vertical structure supporting cables in suspended or stayed structure.","RAIL_MECHANICAL_EQUIPMENT_ASSEMBLY":"A complex assembly made up of several components like blocking device, speed regulator, bias loaded","REINFORCEMENT_UNIT":"Assembled reinforcement elements.","RIGID_FRAME":"A structure built up of beams, columns, etc. with moment-resisting joints, such as gantry","SHELTER":"A structure, fairly quick to setup, move or dismantle, used to give protection, especially from the","SIGNALASSEMBLY":"An assembly to physically aggregate together one or more signal instances (and also sign instances)","SLAB_FIELD":"Slabs, laid out in one plane.","SUMPBUSTER":"An obstacle (with oil catchment basin) installed typically in a bus lane to prevent other traffic wi","SUPPORTINGASSEMBLY":"An assembly intends to support Overhead Contact Line System.","SUSPENSIONASSEMBLY":"A complex assembly of components used to suspend elements or cable segments.","TRACKPANEL":"Trackwork ensuring the support and guidance of a vehicle along a route.","TRACTION_SWITCHING_ASSEMBLY":"A common assembly used to insure the switching function.","TRAFFIC_CALMING_DEVICE":"A structure on the carriageway to control the speed of vehicles.","TRUSS":"A structure built up of members with (quasi) pinned joint.","TURNOUTPANEL":"Trackwork ensuring the support and guidance of a vehicle along any given route among various divergi"}},"IFCENERGYCONVERSIONDEVICE":{"d":"The distribution flow element IfcEnergyConversionDevice defines the occurrence of a device used to perform energy conversion or heat transfer and typically participates in a flow distribution system.","w":["energy","conversion","device"]},"IFCENGINE":{"d":"An engine is a device that converts fuel into mechanical energy through combustion.","w":["engine"],"t":{"EXTERNALCOMBUSTION":"Combustion is external.","INTERNALCOMBUSTION":"Combustion is internal."}},"IFCEQUIPMENTELEMENT":{"d":"Generalization of all equipment related objects, those objects are characterized as being pre-manufactured and being movable, and which provide some building service related or other servicing function.","w":["equipment","element"]},"IFCEVAPORATIVECOOLER":{"d":"An evaporative cooler is a device that cools air by saturating it with water vapor.","w":["evaporative","cooler"],"t":{"DIRECTEVAPORATIVEAIRWASHER":"Direct evaporative air washer: Cools the air stream by evaporating water dircectly into the air stre","DIRECTEVAPORATIVEPACKAGEDROTARYAIRCOOLER":"Direct evaporative packaged rotary air cooler: Cools the air stream by evaporating water dircectly i","DIRECTEVAPORATIVERANDOMMEDIAAIRCOOLER":"Direct evaporative random media air cooler: Cools the air stream by evaporating water dircectly into","DIRECTEVAPORATIVERIGIDMEDIAAIRCOOLER":"Direct evaporative rigid media air cooler: Cools the air stream by evaporating water dircectly into","DIRECTEVAPORATIVESLINGERSPACKAGEDAIRCOOLER":"Direct evaporative slingers packaged air cooler: Cools the air stream by evaporating water dircectly","INDIRECTDIRECTCOMBINATION":"Indirect/Direct combination: Cools the air stream by evaporating water indirectly and without adding","INDIRECTEVAPORATIVECOOLINGTOWERORCOILCOOLER":"Indirect evaporative cooling tower or coil cooler: Cools the air stream by evaporating water indirec","INDIRECTEVAPORATIVEPACKAGEAIRCOOLER":"Indirect evaporative package air cooler: Cools the air stream by evaporating water indirectly and wi","INDIRECTEVAPORATIVEWETCOIL":"Indirect evaporative wet coil: Cools the air stream by evaporating water indirectly and without addi"}},"IFCEVAPORATOR":{"d":"An evaporator is a device in which a liquid refrigerent is vaporized and absorbs heat from the surrounding fluid.","w":["evaporator"],"t":{"DIRECTEXPANSION":"Direct-expansion evaporator.","DIRECTEXPANSIONBRAZEDPLATE":"Direct-expansion evaporator where a refrigerant evaporates inside plates brazed or welded together t","DIRECTEXPANSIONSHELLANDTUBE":"Direct-expansion evaporator where a refrigerant evaporates inside a series of baffles that channel t","DIRECTEXPANSIONTUBEINTUBE":"Direct-expansion evaporator where a refrigerant evaporates inside one or more pairs of coaxial tubes","FLOODEDSHELLANDTUBE":"Evaporator in which refrigerant evaporates outside tubes.","SHELLANDCOIL":"Evaporator in which refrigerant evaporates inside a simple coiled tube immersed in the fluid to be c"}},"IFCFAN":{"d":"A fan is a device which imparts mechanical work on a gas. A typical usage of a fan is to induce airflow in a building services air distribution system.","w":["fan"],"t":{"CENTRIFUGALAIRFOIL":"Air flows through the impeller radially using blades that are airfoil shaped.","CENTRIFUGALBACKWARDINCLINEDCURVED":"Air flows through the impeller radially using blades that are backward curved.","CENTRIFUGALFORWARDCURVED":"Air flows through the impeller radially using blades that are forward curved.","CENTRIFUGALRADIAL":"Air flows through the impeller radially using blades that are uncurved or slightly forward curved.","PROPELLORAXIAL":"Air flows through the impeller axially and small hub-to-tip ratio impeller mounted in an orifice pla","TUBEAXIAL":"Air flows through the impeller axially with reduced tip clearance and operating at higher tip speeds","VANEAXIAL":"Air flows through the impeller axially with guide vanes and reduced running blade tip clearance."}},"IFCFASTENER":{"d":"Representations of fixing parts which are used as fasteners to connect or join elements with other elements. Excluded are mechanical fasteners which are modeled by a separate entity (IfcMechanicalFastener).","w":["fastener"],"t":{"GLUE":"A fastening connection where glue is used to join together elements.","MORTAR":"A composition of mineralic or other materials used to fill jointing gaps and possibly fulfilling a l","WELD":"A weld seam between parts of metallic material or other suitable materials."}},"IFCFILTER":{"d":"A filter is an apparatus used to remove particulate or gaseous matter from fluids and gases.","w":["filter"],"t":{"AIRPARTICLEFILTER":"A filter used to remove particulates from air.","COMPRESSEDAIRFILTER":"A filter used to remove particulates from compressed air.","ODORFILTER":"A filter used to remove odors from air.","OILFILTER":"A filter used to remove particulates from oil.","STRAINER":"A filter used to remove particulates from a fluid.","WATERFILTER":"A filter used to remove particulates from water."}},"IFCFIRESUPPRESSIONTERMINAL":{"d":"A fire suppression terminal has the purpose of delivering a fluid (gas or liquid) that will suppress a fire.","w":["fire","suppression","terminal"],"t":{"BREECHINGINLET":"Symmetrical pipe fitting that unites two or more inlets into a single pipe.","FIREHYDRANT":"Device, fitted to a pipe, through which a temporary supply of water may be provided.","FIREMONITOR":"Fire monitor.","HOSEREEL":"A supporting framework on which a hose may be wound.","SPRINKLER":"Device for sprinkling water from a pipe under pressure over an area.","SPRINKLERDEFLECTOR":"Device attached to a sprinkler to deflect the water flow into a spread pattern to cover the required"}},"IFCFLOWCONTROLLER":{"d":"The distribution flow element IfcFlowController defines the occurrence of elements of a distribution system that are used to regulate flow through a distribution system.","w":["flow","controller"]},"IFCFLOWFITTING":{"d":"The distribution flow element IfcFlowFitting defines the occurrence of a junction or transition in a flow distribution system, such as an elbow or tee.","w":["flow","fitting"]},"IFCFLOWINSTRUMENT":{"d":"A flow instrument reads and displays the value of a particular property of a system at a point, or displays the difference in the value of a property between two points.","w":["flow","instrument"],"t":{"AMMETER":"A device that reads and displays the current flow in a circuit.","COMBINED":"A device that reads and displays the value of multiple properties of a system at a point, or display","FREQUENCYMETER":"A device that reads and displays the electrical frequency of an alternating current circuit.","PHASEANGLEMETER":"A device that reads and displays the phase angle of a phase in a polyphase electrical circuit.","POWERFACTORMETER":"A device that reads and displays the power factor of an electrical circuit.","PRESSUREGAUGE":"A device that reads and displays a pressure value at a point or the pressure difference between two","THERMOMETER":"A device that reads and displays a temperature value at a point.","VOLTMETER":"A device that measures and displays the voltage in a circuit.","VOLTMETER_PEAK":"A device that reads and displays the peak voltage in an electrical circuit.","VOLTMETER_RMS":"A device that reads and displays the RMS (mean) voltage in an electrical circuit."}},"IFCFLOWMETER":{"d":"A flow meter is a device that is used to measure the flow rate in a system.","w":["flow","meter"],"t":{"ENERGYMETER":"An electric meter or energy meter is a device that measures the amount of electrical energy supplied","GASMETER":"A device that measures the quantity of a gas or fuel.","OILMETER":"A device that measures the quantity of oil.","WATERMETER":"A device that measures the quantity of water."}},"IFCFLOWMOVINGDEVICE":{"d":"The distribution flow element IfcFlowMovingDevice defines the occurrence of an apparatus used to distribute, circulate or perform conveyance of fluids, including liquids and gases (such as a pump or fan), and typically participate","w":["flow","moving","device"]},"IFCFLOWSEGMENT":{"d":"The distribution flow element IfcFlowSegment defines the occurrence of a segment of a flow distribution system.","w":["flow","segment"]},"IFCFLOWSTORAGEDEVICE":{"d":"The distribution flow element IfcFlowStorageDevice defines the occurrence of a device that participates in a distribution system and is used for temporary storage (such as a tank).","w":["flow","storage","device"]},"IFCFLOWTERMINAL":{"d":"The distribution flow element IfcFlowTerminal defines the occurrence of a permanently attached element that acts as a terminus or beginning of a distribution system (such as an air outlet, drain, water closet, or sink).","w":["flow","terminal"]},"IFCFLOWTREATMENTDEVICE":{"d":"The distribution flow element IfcFlowTreatmentDevice defines the occurrence of a device typically used to remove unwanted matter from a fluid, either liquid or gas, and typically participates in a flow distribution system.","w":["flow","treatment","device"]},"IFCFOOTING":{"d":"A footing is a part of the foundation of a structure that spreads and transmits the load to the soil. A footing is also characterized as shallow foundation, where the loads are transferred to the ground near the surface.","w":["footing"],"t":{"CAISSON_FOUNDATION":"A foundation construction type used in underwater construction.","FOOTING_BEAM":"Footing elements that are in bending and are supported clear of the ground.","PAD_FOOTING":"An element that transfers the load of a single column (possibly two) to the ground.","PILE_CAP":"An element that transfers the load from a column or group of columns to a pier or pile or group of p","STRIP_FOOTING":"A linear element that transfers loads into the ground from either a continuous element, such as a wa"}},"IFCFURNISHINGELEMENT":{"d":"A furnishing element is a generalization of all furniture related objects. Furnishing objects are characterized as being","w":["furnishing","element"]},"IFCFURNITURE":{"d":"Furniture defines complete furnishings such as a table, desk, chair, or cabinet, which may or may not be permanently attached to a building structure.","w":["furniture"],"t":{"BED":"Furniture for sleeping.","CHAIR":"Furniture for seating a single person.","DESK":"Furniture with a countertop and optional drawers for a single person.","FILECABINET":"Furniture with sliding drawers for storing files.","SHELF":"Furniture for storing books or other items.","SOFA":"Furniture for seating multiple people.","TABLE":"Furniture with a countertop for multiple people.","TECHNICALCABINET":"A technical cabinet is a piece of furniture for holding, displaying and protecting technical applian"}},"IFCGEOGRAPHICELEMENT":{"d":"An IfcGeographicElement is a generalization of all elements within a geographical landscape. It includes occurrences of typical geographical elements, often referred to as features, such as trees or terrain.","w":["geographic","element"],"t":{"SOIL_BORING_POINT":"Soil boring point","TERRAIN":"Terrain","VEGETATION":"Plant life or plant cover (as of an area)."}},"IFCGEOMODEL":{"d":"Representation of the concept of a volumetric geological and geotechnical model, usually an interpretation but sometimes created direct from ground penetrating measurement.","w":["geomodel"]},"IFCGEOSLICE":{"d":"Representation of the concept of a sectional planar geological and geotechnical model, usually an interpretation but sometimes created direct from ground penetrating measurement.","w":["geoslice"]},"IFCGEOTECHNICALSTRATUM":{"d":"Representation of the concept of an identified discrete almost homogeneous geological feature with either an irregular solid or 'Yabuki' top surface shape or a regular voxel cubic shape.","w":["geotechnical","stratum"],"t":{"SOLID":"Representation of the concept of an identified discrete almost homogenous solid geological or surfac","VOID":"Representation of the concept of an identified discrete air filled geological feature, including cav","WATER":"Representation of the concept of an identified discrete water filled geological or surface feature i"}},"IFCHEATEXCHANGER":{"d":"A heat exchanger is a device used to provide heat transfer between non-mixing media such as plate and shell and tube heat exchangers.","w":["heat","exchanger"],"t":{"PLATE":"Plate heat exchanger.","SHELLANDTUBE":"Shell and Tube heat exchanger.","TURNOUTHEATING":"A device used to remove snow from railways. E.g. electric heating device, gas heater"}},"IFCHUMIDIFIER":{"d":"A humidifier is a device that adds moisture into the air.","w":["humidifier"],"t":{"ADIABATICAIRWASHER":"Water vapor is added into the airstream through adiabatic evaporation using an air washing element.","ADIABATICATOMIZING":"Water vapor is added into the airstream through adiabatic evaporation using an atomizing element.","ADIABATICCOMPRESSEDAIRNOZZLE":"Water vapor is added into the airstream through adiabatic evaporation using a compressed air nozzle.","ADIABATICPAN":"Water vapor is added into the airstream through adiabatic evaporation using a pan.","ADIABATICRIGIDMEDIA":"Water vapor is added into the airstream through adiabatic evaporation using a rigid media.","ADIABATICULTRASONIC":"Water vapor is added into the airstream through adiabatic evaporation using an ultrasonic element.","ADIABATICWETTEDELEMENT":"Water vapor is added into the airstream through adiabatic evaporation using a wetted element.","ASSISTEDBUTANE":"Water vapor is added into the airstream through water heated evaporation using a butane heater.","ASSISTEDELECTRIC":"Water vapor is added into the airstream through water heated evaporation using an electric heater.","ASSISTEDNATURALGAS":"Water vapor is added into the airstream through water heated evaporation using a natural gas heater.","ASSISTEDPROPANE":"Water vapor is added into the airstream through water heated evaporation using a propane heater.","ASSISTEDSTEAM":"Water vapor is added into the airstream through water heated evaporation using a steam heater.","STEAMINJECTION":"Water vapor is added into the airstream through direct steam injection."}},"IFCIMPACTPROTECTIONDEVICE":{"d":"An impact protection device is a component used to protect other built elements from kinetic damage. Impact protection devices currently come in different varieties:","w":["impact","protection","device"],"t":{"BUMPER":"A bumper is a buffer object at end of track that prevents driving over.","CRASHCUSHION":"NOTE Definition from EN1317-1:2010: road vehicle energy absorption device installed in front of one","DAMPINGSYSTEM":"An elastic element inserted between the superstructure (track and plate on slab track or ballast bed","FENDER":"A passive or active device formed of a damper and impact panel that is mounted on the quayside to pr"}},"IFCINTERCEPTOR":{"d":"An interceptor is a device designed and installed in order to separate and retain deleterious, hazardous or undesirable matter while permitting normal sewage or liquids to discharge into a collection system by gravity.","w":["interceptor"],"t":{"CYCLONIC":"Removes larger liquid drops or larger solid particles.","GREASE":"Chamber, on the line of a drain or discharge pipe, that prevents grease passing into a drainage syst","OIL":"One or more chambers arranged to prevent the ingress of oil to a drain or sewer that retains the oil","PETROL":"Two or more chambers with inlet and outlet pipes arranged to allow petrol/gasoline collected on the"}},"IFCJUNCTIONBOX":{"d":"A junction box is an enclosure within which cables are connected.","w":["junction","box"],"t":{"DATA":"Contains cables, outlets, and/or switches for communications use.","POWER":"Contains cables, outlets, and/or switches for electrical power."}},"IFCKERB":{"d":"A border of stone, concrete or other rigid material formed at the edge of the carriageway or footway.","w":["kerb"]},"IFCLAMP":{"d":"A lamp is an artificial light source such as a light bulb or tube.","w":["lamp"],"t":{"COMPACTFLUORESCENT":"A fluorescent lamp having a compact form factor produced by shaping the tube.","FLUORESCENT":"A typically tubular discharge lamp in which most of the light is emitted by one or several layers of","HALOGEN":"An incandescent lamp in which a tungsten filament is sealed into a compact transport envelope filled","HIGHPRESSUREMERCURY":"A discharge lamp in which most of the light is emitted by exciting mercury at high pressure.","HIGHPRESSURESODIUM":"A discharge lamp in which most of the light is emitted by exciting sodium at high pressure.","LED":"A solid state lamp that uses light-emitting diodes as the source of light.","METALHALIDE":"A discharge lamp in which most of the light is emitted by exciting a metal halide.","OLED":"A solid state lamp that uses light-emitting diodes as the source of light whose emissive electrolumi","TUNGSTENFILAMENT":"A lamp that emits light by passing an electrical current through a tungsten wire filament in a near"}},"IFCLIGHTFIXTURE":{"d":"A light fixture is a container that is designed for the purpose of housing one or more lamps and optionally devices that control, restrict or vary their emission.","w":["light","fixture"],"t":{"DIRECTIONSOURCE":"A light fixture that is considered to have a length or surface area from which it emits light in a d","POINTSOURCE":"A light fixture that is considered to have negligible area and that emit light with approximately eq","SECURITYLIGHTING":"A light fixture having specific purpose of directing occupants in an emergency, such as an illuminat"}},"IFCLIQUIDTERMINAL":{"d":"A liquid terminal is a terminating or origination point for the transfer of liquid between distribution system(s). this is the point where the liquid distribution system interacts with the external environment.","w":["liquid","terminal"],"t":{"HOSEREEL":"A Supporting framework on which a hose may be wound whose primary purpose is to connect and interact","LOADINGARM":"A loading arm permits the transfer of liquid or liquefied gas from one system to another, through th"}},"IFCMECHANICALFASTENER":{"d":"A mechanical fasteners connecting building elements or parts mechanically. A single instance of this class may represent one or many of actual mechanical fasteners, for example an array of bolts or a row of nails.","w":["mechanical","fastener"],"t":{"ANCHORBOLT":"A special bolt which is anchored into concrete, stone, or brickwork.","BOLT":"A threaded cylindrical rod that engages with a similarly threaded hole in a nut or any other part to","CHAIN":"a series of linked metal rings used for fastening or securing something, or for pulling loads.","COUPLER":"A part connecting two rod or bars, such as reinforcement bars.","DOWEL":"A cylindrical rod that is driven into holes of the connected pieces.","NAIL":"A thin pointed piece of metal that is hammered into materials as a fastener.","NAILPLATE":"A piece of sheet metal with punched points that overlaps the connected pieces and is pressed into th","RAILFASTENING":"An assembly of components which secures a rail to the supporting structure and retains it in the req","RAILJOINT":"A mechanical assembly with e.g.","RIVET":"A fastening part having a head at one end and the other end being hammered flat after being passed t","ROPE":"a length of thick strong cord made by twisting together strands of hemp, sisal, nylon, or similar ma","SCREW":"A fastener with a tapered threaded shank and a slotted head.","SHEARCONNECTOR":"A ring connector that is accepted by ring keyways in the connected pieces; or a toothed circular or","STAPLE":"A doubly pointed piece of metal that is hammered into materials as a fastener.","STUDSHEARCONNECTOR":"Stud shear connectors are cylindrical fastening parts with a head on one side."}},"IFCMEDICALDEVICE":{"d":"A medical device is attached to a medical piping system and operates upon medical gases to perform a specific function. Medical gases include medical air, medical vacuum, oxygen, carbon dioxide, nitrogen, and nitrous oxide.","w":["medical","device"],"t":{"AIRSTATION":"Device that provides purified medical air, composed of an air compressor and air treatment line.","FEEDAIRUNIT":"Device that feeds air to an oxygen generator, composed of an air compressor, air treatment line, and","OXYGENGENERATOR":"Device that generates oxygen from air.","OXYGENPLANT":"Device that combines a feed air unit, oxygen generator, and backup oxygen cylinders.","VACUUMSTATION":"Device that provides suction, composed of a vacuum pump and bacterial filtration line."}},"IFCMEMBER":{"d":"An IfcMember is a structural member designed to carry loads between or beyond points of support. It is not required to be load bearing.","w":["member"],"t":{"ARCH_SEGMENT":"Individual segment of an arch structure.","BRACE":"A linear element (usually sloped) often used for bracing of a girder or truss.","CHORD":"Upper or lower longitudinal member of a truss, used horizontally or sloped.","COLLAR":"A linear element (usually used horizontally) within a roof structure to connect rafters and posts.","MEMBER":"A linear element within a girder or truss with no further meaning.","MULLION":"A linear element within a curtain wall system to connect two (or more) panels.","PLATE":"A linear continuous horizontal element in wall framing, such as a head piece or a sole plate.","POST":"A linear (usually vertical) member used to support something or to mark a point.","PURLIN":"A linear element (usually used horizontally) within a roof structure to support rafters.","RAFTER":"A linear elements used to support roof slabs or roof covering, usually used with slope.","STAY_CABLE":"A sloped element suspending a structure (such as bridge deck) from a pylon.","STIFFENING_RIB":"A linear element added to a flange or a web plate of a girder for local stiffening.","STRINGER":"A linear element used to support stair or ramp flights, usually used with slope.","STRUCTURALCABLE":"A linear cable element used to secure or stabilise a structure by resisting lateral and longitudinal","STRUT":"A linear element often used within a girder or truss.","STUD":"Vertical element in wall framing.","SUSPENDER":"A vertical element suspending a structure (such as bridge deck) from a suspension cable or an arch.","SUSPENSION_CABLE":"A suspended element, typically comprising steel wire, sheath, etc.","TIEBAR":"A linear bar element used to secure or stabilise a structure by resisting lateral and longitudinal l"}},"IFCMEMBERSTANDARDCASE":{"d":"The standard member, IfcMemberStandardCase, defines a member with certain constraints for the provision of material usage, parameters and with certain constraints for the geometric representation.","w":["member","standard","case"],"t":{"BRACE":"","CHORD":"","COLLAR":"","MEMBER":"","MULLION":"","PLATE":"","POST":"","PURLIN":"","RAFTER":"","STRINGER":"","STRUT":"","STUD":""}},"IFCMOBILETELECOMMUNICATIONSAPPLIANCE":{"d":"A mobile telecommunications appliance is a device that transmits, converts, amplifies or receives signals used in mobile networks. Note: This entity is used to define specific appliances used in mobile telecommunication networks.","w":["mobile","telecommunications","appliance"],"t":{"ACCESSPOINT":"An access point is a device that allows wireless devices to connect to a wired network.","BASEBANDUNIT":"A baseband unit is a component of a distributed base transceiver station for implementing baseband p","BASETRANSCEIVERSTATION":"A base transceiver station (BTS) is a network component which serves one cell.","E_UTRAN_NODE_B":"An E-utran nodel B is a logical network component which serves one or more E-utran cells.","GATEWAY_GPRS_SUPPORT_NODE":"The gateway GPRS support node is a component of the GPRS core network that extends the GSM to allow","MASTERUNIT":"A master unit is a component of a repeater for coupling base station signals.","MOBILESWITCHINGCENTER":"The mobile switching centre (MSC) constitutes the interface between the radio system and the fixed n","MSCSERVER":"The MSC server mainly comprises the call control (CC) and mobility control parts of a mobile switchi","PACKETCONTROLUNIT":"A packet control unit performs some of the processing tasks of the base station controller for packe","REMOTERADIOUNIT":"A remote radio unit is a component of a distributed base transceiver station that converts digital b","REMOTEUNIT":"A remote unit is a device used to amplify a base station signal.","SERVICE_GPRS_SUPPORT_NODE":"The service GPRS support node (SGSN) is a component of the GPRS core network.","SUBSCRIBERSERVER":"It is a database in charge of the management of mobile subscribers."}},"IFCMOORINGDEVICE":{"d":"A mooring device is an active or passive built element who's primary function is to participate in the mooring of a vessel, this could be in the form of a bollard used as an attachment point for lines or active equipment such as q","w":["mooring","device"],"t":{"BOLLARD":"a short, thick post on the deck of a ship or a quay side, to which ship's rope may be secured.","LINETENSIONER":"A mechanical device used to apply a tensioning load to mooring lines to improve vessel stability for","MAGNETICDEVICE":"Mooring device that uses magnets as the primary method of securing the vessel.","MOORINGHOOKS":"Quick release mooring hooks - an active device used to secure a vessel and provide automated release","VACUUMDEVICE":"Mooring device that uses vacuum suction as the primary method of securing the vessel."}},"IFCMOTORCONNECTION":{"d":"A motor connection provides the means for connecting a motor as the driving device to the driven device.","w":["motor","connection"],"t":{"BELTDRIVE":"An indirect connection made through the medium of a shaped, flexible continuous loop.","COUPLING":"An indirect connection made through the medium of the viscosity of a fluid.","DIRECTDRIVE":"A direct, physical connection made between the motor and the driven device."}},"IFCNAVIGATIONELEMENT":{"d":"A navigation element is an active or passive built element who's primary function is to provide navigational instructions and warnings to vessels, this could be in the form of a floating buoy, a fixed beacon.","w":["navigation","element"],"t":{"BEACON":"a fixed vertical structure serving as a navigation mark, to show reefs or other hazards, or provide","BUOY":"an anchored floating structure serving as a navigation mark, to show reefs or other hazards, or prov"}},"IFCOPENINGELEMENT":{"d":"The opening element stands for opening, recess or chase, all reflecting voids. It represents a void within any element that has physical manifestation.","w":["opening","element"],"t":{"OPENING":"An opening as subtraction feature that cuts through the element it voids.","RECESS":"An opening as subtraction feature that does not cut through the element it voids."}},"IFCOPENINGSTANDARDCASE":{"d":"The standard opening, IfcOpeningStandardCase, defines an opening with certain constraints for the dimension parameters, position within the voided element, and with certain constraints for the geometric representation.","w":["opening","standard","case"],"t":{"OPENING":"","RECESS":""}},"IFCOUTLET":{"d":"An outlet is a device installed at a point to receive one or more inserted plugs for electrical power or communications.","w":["outlet"],"t":{"AUDIOVISUALOUTLET":"An outlet used for an audio or visual device.","COMMUNICATIONSOUTLET":"An outlet used for connecting communications equipment.","DATAOUTLET":"An outlet used for connecting data communications equipment.","POWEROUTLET":"An outlet used for connecting electrical devices requiring power.","TELEPHONEOUTLET":"An outlet used for connecting telephone communications equipment."}},"IFCPAVEMENT":{"d":"Type of built element in a road or other paved area to provide an even surface sustaining loads from vehicles or pedestrians, usually comprising several courses.","w":["pavement"],"t":{"FLEXIBLE":"Pavement with a bituminous surfacing and with a base layer with or without a hydrocarbon binder.","RIGID":"Pavement substantially constructed of cement concrete."}},"IFCPILE":{"d":"A pile is a slender timber, concrete, or steel structural element, driven, jetted, or otherwise embedded on end in the ground for the purpose of supporting a load.","w":["pile"],"t":{"BORED":"A bore pile.","COHESION":"A cohesion pile.","DRIVEN":"A rammed, vibrated, or otherwise driven pile.","FRICTION":"A friction pile.","JETGROUTING":"An injected pile-like construction.","SUPPORT":"A support pile."}},"IFCPIPEFITTING":{"d":"A pipe fitting is a junction or transition in a piping flow distribution system used to connect pipe segments, resulting in changes in flow characteristics to the fluid such as direction or flow rate.","w":["pipe","fitting"],"t":{"BEND":"A fitting with typically two ports used to change the direction of flow between connected elements.","CONNECTOR":"Connector fitting, typically used to join two ports together within a flow distribution system (e.g.","ENTRY":"Entry fitting, typically unconnected at one port and connected to a flow distribution system at the","EXIT":"Exit fitting, typically unconnected at one port and connected to a flow distribution system at the o","JUNCTION":"A fitting with typically more than two ports used to redistribute flow among the ports and/or to cha","OBSTRUCTION":"A fitting with typically two ports used to obstruct or restrict flow between the connected elements","TRANSITION":"A fitting with typically two ports having different shapes or sizes."}},"IFCPIPESEGMENT":{"d":"A pipe segment is used to typically join two sections of a piping network.","w":["pipe","segment"],"t":{"CULVERT":"A covered channel or large pipe that forms a watercourse below ground level, usually under a road or","FLEXIBLESEGMENT":"A flexible segment is a continuous non-linear segment of pipe that can be deformed and change the di","GUTTER":"A gutter segment is a continuous open-channel segment of pipe.","RIGIDSEGMENT":"A rigid segment is continuous linear segment of pipe that cannot be deformed.","SPOOL":"A type of rigid segment that is typically shorter and used for providing connectivity within a pipin"}},"IFCPLATE":{"d":"An IfcPlate is a planar and often flat part with constant thickness. A plate may carry loads between or beyond points of support, or provide stiffening.","w":["plate"],"t":{"BASE_PLATE":"A plate used to spread load over a surface, such as underneath a bearing or column.","COVER_PLATE":"A plate (underneath or above) a flange to provide additional load capacity.","CURTAIN_PANEL":"A planar element within a curtain wall, often consisting of a frame with fixed glazing.","FLANGE_PLATE":"A flange plate in linear members having box or I-profile (e.g.","GUSSET_PLATE":"a plate or bracket for strengthening an angle in framework (as in a building or bridge).","SHEET":"A planar, flat and thin element, comes usually as metal sheet, and is often used as an additional pa","SPLICE_PLATE":"A plate connecting two members joined at ends.","STIFFENER_PLATE":"A transversal plate added to a flange or a web plate for local stiffening.","WEB_PLATE":"A plate connecting flange plates in linear members having box or I-profile."}},"IFCPLATESTANDARDCASE":{"d":"The standard plate, IfcPlateStandardCase, defines a plate with certain constraints for the provision of material usage, parameters and with certain constraints for the geometric representation.","w":["plate","standard","case"],"t":{"CURTAIN_PANEL":"","SHEET":""}},"IFCPROJECTIONELEMENT":{"d":"The projection element is a specialization of the general feature element to represent projections applied to building elements. It represents a solid attached to any element that has physical manifestation.","w":["projection","element"],"t":{"BLISTER":"Part of concrete where the anchor for pre-stressing tendon can be embedded.","DEVIATOR":"Part of concrete where re-direction of an external pre-stressed tendon can be embedded."}},"IFCPROTECTIVEDEVICE":{"d":"A protective device breaks an electrical circuit when a stated electric current that passes through it is exceeded.","w":["protective","device"],"t":{"ANTI_ARCING_DEVICE":"An anti-arcing device is an equipment that prevents electric arc.","CIRCUITBREAKER":"A mechanical switching device capable of making, carrying, and breaking currents under normal circui","EARTHINGSWITCH":"A safety device used to open or close a circuit when there is no current.","EARTHLEAKAGECIRCUITBREAKER":"A device that opens, closes, or isolates a circuit and has short circuit protection but no overload","FUSEDISCONNECTOR":"A device that will electrically open the circuit after a period of prolonged, abnormal current flow.","RESIDUALCURRENTCIRCUITBREAKER":"A device that opens, closes, or isolates a circuit and has short circuit and overload protection.","RESIDUALCURRENTSWITCH":"A device that opens, closes or isolates a circuit and has no short circuit or overload protection.","SPARKGAP":"A spark gap is a device used to connect a circuit to earth in the event of a fault in live circuits.","VARISTOR":"A high voltage surge protection device.","VOLTAGELIMITER":"a voltage limiter is an equipment that prevents the over voltage."}},"IFCPROTECTIVEDEVICETRIPPINGUNIT":{"d":"A protective device tripping unit breaks an electrical circuit at a separate breaking unit when a stated electric current that passes through the unit is exceeded.","w":["protective","device","tripping","unit"],"t":{"ELECTROMAGNETIC":"A tripping unit activated by electromagnetic action.","ELECTRONIC":"A tripping unit activated by electronic action.","RESIDUALCURRENT":"A tripping unit activated by residual current detection.","THERMAL":"A tripping unit activated by thermal action."}},"IFCPUMP":{"d":"A pump is a device which imparts mechanical work on fluids or slurries to move them through a channel or pipeline.","w":["pump"],"t":{"CIRCULATOR":"A Circulator pump is a generic low-pressure, low-capacity pump.","ENDSUCTION":"An End Suction pump, when mounted horizontally, has a single horizontal inlet on the impeller suctio","SPLITCASE":"A Split Case pump, when mounted horizontally, has an inlet and outlet on each side of the impeller.","SUBMERSIBLEPUMP":"A pump designed to be immersed in a fluid, typically a collection tank.","SUMPPUMP":"A pump designed to sit above a collection tank with a suction inlet extending into the tank.","VERTICALINLINE":"A Vertical Inline pump has the pump and motor close-coupled on the pump casing.","VERTICALTURBINE":"A Vertical Turbine pump has a motor mounted vertically on the pump casing for either wet-pit sump mo"}},"IFCRAIL":{"d":"A rail is a predominately linear built element that has a special section profile. Rail is distinctive from built elements with similar geometric shapes (e.g.","w":["rail"],"t":{"BLADE":"A blade is a machined rail, often of special section, but fixed and/or joined at the heel end to a r","CHECKRAIL":"A check rail is a rail laid close to the gauge face of a running rail which takes part in lateral gu","GUARDRAIL":"A guard rail is a rail that limits risk of train derailment, normally not loaded.","RACKRAIL":"A rack rail is a building module for enhancing traction and break performance.","RAIL":"A rail is a special section bar (usually of steel) ensuring the guidance of the wheel of a rolling s","STOCKRAIL":"A stock rail is a fixed machined rail, ensuring the continuity on the main or diverging track with t"}},"IFCRAILING":{"d":"The railing is a frame assembly adjacent to human or vehicle circulation spaces and at some space boundaries where it is used in lieu of walls or to complement walls.","w":["railing"],"t":{"BALUSTRADE":"Guardrail located at the edge of a floor, rather then a stair or ramp.","FENCE":"NOTE Definition from ISO6707-1: non-load bearing vertical construction, usually lightweight, which b","GUARDRAIL":"A type of railing designed to guard human or vehicle occupants from falling off a stair, ramp or lan","HANDRAIL":"A type of railing designed to serve as an optional structural support for loads applied by human occ"}},"IFCRAMP":{"d":"A ramp is a vertical passageway which provides a human or vehicle circulation link between one floor level and another floor level at a different elevation.","w":["ramp"],"t":{"HALF_TURN_RAMP":"A ramp making a 180° turn, consisting of two straight flights connected by a halfspace landing.","QUARTER_TURN_RAMP":"A ramp making a 90° turn, consisting of two straight flights connected by a quarterspace landing.","SPIRAL_RAMP":"A ramp constructed around a circular or elliptical well without newels and landings.","STRAIGHT_RUN_RAMP":"A ramp - which is a sloping floor, walk, or roadway - connecting two levels.","TWO_QUARTER_TURN_RAMP":"A ramp making a 180° turn, consisting of three straight flights connected by two quarterspace landin","TWO_STRAIGHT_RUN_RAMP":"A straight ramp consisting of two straight flights without turns but with one landing."}},"IFCRAMPFLIGHT":{"d":"A ramp comprises a single inclined segment, or several inclined segments that are connected by a horizontal segment, referred to as a landing.","w":["ramp","flight"],"t":{"SPIRAL":"A ramp flight with a circular or elliptic walking line.","STRAIGHT":"A ramp flight with a straight walking line."}},"IFCREINFORCEDSOIL":{"d":"Soil reinforced or stabilized by some mechanical or chemical method.","w":["reinforced","soil"],"t":{"DYNAMICALLYCOMPACTED":"The method of using dynamic tamping machine usually free falling a heavy hammer from the height, com","GROUTED":"A method of injecting curable slurry into cracks or pores of a geotechnical foundation to improve it","REPLACED":"Dig out the soft soil in a certain range below the foundation ground and then backfill the area with","ROLLERCOMPACTED":"A kind of compacting method that adopts rolling machinery, repeated rolling and vibration compacts t","SURCHARGEPRELOADED":"A method that applies load to the foundation to discharge pore water, and the foundation is consolid","VERTICALLYDRAINED":"A method to set vertical drainage measures in the foundation, so that pore water in the soil is disc"}},"IFCREINFORCINGBAR":{"d":"A reinforcing bar is usually made of steel with manufactured deformations in the surface, and used in concrete and masonry construction to provide additional strength.","w":["reinforcing","bar"],"t":{"ANCHORING":"Anchoring reinforcement.","EDGE":"Edge reinforcement.","LIGATURE":"The reinforcing bar is a ligature (link, stirrup).","MAIN":"The reinforcing bar is a main bar.","PUNCHING":"Punching reinforcement.","RING":"Ring reinforcement.","SHEAR":"The reinforcing bar is a shear bar.","SPACEBAR":"A stirrup in pre-stressing system to position TendonConduit.","STUD":"The reinforcing bar is a stud."}},"IFCREINFORCINGMESH":{"d":"A reinforcing mesh is a series of longitudinal and transverse wires or bars of various gauges, arranged at right angles to each other and welded at all points of intersection; usually used for concrete slab reinforcement.","w":["reinforcing","mesh"]},"IFCROOF":{"d":"A roof is the covering of the top part of a building, it protects the building against the effects of weather.","w":["roof"],"t":{"BARREL_ROOF":"A roof or ceiling having a semicylindrical form.","BUTTERFLY_ROOF":"A roof having two slopes, each descending inward from the eaves.","DOME_ROOF":"A hemispherical hip roof.","FLAT_ROOF":"A roof having no slope, or one with only a slight pitch so as to drain rainwater.","FREEFORM":"Free form roof.","GABLE_ROOF":"A roof sloping downward in two parts from a central ridge, so as to form a gable at each end.","GAMBREL_ROOF":"A roof sloping downward in two parts from a central ridge, so as to form a gable at each end.","HIPPED_GABLE_ROOF":"A roof having a hipped end truncating a gable.","HIP_ROOF":"A roof having sloping ends and sides meeting at an inclined projecting angle.","MANSARD_ROOF":"A roof having on each side a steeper lower part and a shallower upper part.","PAVILION_ROOF":"A pyramidal hip roof.","RAINBOW_ROOF":"A gable roof in the form of a broad Gothic arch, with gently sloping convex surfaces.","SHED_ROOF":"A roof having a single slope."}},"IFCROUNDEDEDGEFEATURE":{"d":"An edge feature with a rounded cross section shape.","w":["rounded","edge","feature"]},"IFCSANITARYTERMINAL":{"d":"A sanitary terminal is a fixed appliance or terminal usually supplied with water and used for drinking, cleaning or foul water disposal or that is an item of equipment directly used with such an appliance or terminal.","w":["sanitary","terminal"],"t":{"BATH":"Sanitary appliance for immersion of the human body or parts of it.","BIDET":"Waste water appliance for washing the excretory organs while sitting astride the bowl.","CISTERN":"A water storage unit attached to a sanitary terminal that is fitted with a device, operated automati","SANITARYFOUNTAIN":"A sanitary terminal that provides a low pressure jet of water for a specific purpose.","SHOWER":"Installation or waste water appliance that emits a spray of water to wash the human body.","SINK":"Waste water appliance for receiving, retaining or disposing of domestic, culinary, laboratory or ind","TOILETPAN":"Soil appliance for the disposal of excrement.","URINAL":"Soil appliance that receives urine and directs it to a waste outlet.","WASHHANDBASIN":"Waste water appliance for washing the upper parts of the body.","WCSEAT":"[Deprecated] Hinged seat that fits on the top of a water closet (WC) pan."}},"IFCSENSOR":{"d":"A sensor is a device that measures a physical quantity and converts it into a signal which can be read by an observer or by an instrument.","w":["sensor"],"t":{"CO2SENSOR":"A device that senses or detects carbon dioxide.","CONDUCTANCESENSOR":"A device that senses or detects electrical conductance.","CONTACTSENSOR":"A device that senses or detects contact, such as for detecting if a door is closed.","COSENSOR":"A device that senses or detects carbon monoxide.","EARTHQUAKESENSOR":"A device that senses or detects the seismic wave and measures the seismic intensity in case of earth","FIRESENSOR":"A device that senses or detects fire","FLOWSENSOR":"A device that senses or detects flow in a fluid.","FOREIGNOBJECTDETECTIONSENSOR":"A device that senses or detects foreign objects that shock or break the power network.","FROSTSENSOR":"A device that senses or detects frost on a window.","GASSENSOR":"A device that senses or detects gas concentration (other than CO2)","HEATSENSOR":"A device that senses or detects heat.","HUMIDITYSENSOR":"A device that senses or detects humidity.","IDENTIFIERSENSOR":"A device that reads a tag, such as for gaining access to a door or elevator","IONCONCENTRATIONSENSOR":"A device that senses or detects ion concentration, such as for water hardness.","LEVELSENSOR":"A device that senses or detects fill level, such as for a tank.","LIGHTSENSOR":"A device that senses or detects light.","MOISTURESENSOR":"A device that senses or detects moisture.","MOVEMENTSENSOR":"A device that senses or detects movement.","OBSTACLESENSOR":"A device that senses or detects any obstacles.","PHSENSOR":"A device that senses or detects acidity.","PRESSURESENSOR":"A device that senses or detects pressure.","RADIATIONSENSOR":"A device that senses or detects pressure.","RADIOACTIVITYSENSOR":"A device that senses or detects atomic decay.","RAINSENSOR":"A device that senses or collects rainfall related information.","SMOKESENSOR":"A device that senses or detects smoke.","SNOWDEPTHSENSOR":"A device that senses or measures the depth of snowfall.","SOUNDSENSOR":"A device that senses or detects sound.","TEMPERATURESENSOR":"A device that senses or detects temperature.","TRAINSENSOR":"A device, usually attached to the rear end of the last vehicle of a train, acting on a fixed equipme","TURNOUTCLOSURESENSOR":"A device that senses or detects the position of a blade of a turnout.","WHEELSENSOR":"A device that senses or detects the passage of a wheel.","WINDSENSOR":"A device that senses or detects airflow speed and direction."}},"IFCSHADINGDEVICE":{"d":"Shading devices are purpose built devices to protect from the sunlight, from natural light, or screening them from view.","w":["shading","device"],"t":{"AWNING":"A rooflike shelter of canvas or other material extending over a doorway, from the top of a window, o","JALOUSIE":"A blind with adjustable horizontal slats for admitting light and air while excluding direct sun and","SHUTTER":"A mechanical device that limits the passage of light."}},"IFCSIGN":{"d":"A sign is a notice on display that gives information or instructions in a written, symbolic or other form. Signs are passive with the most common form of a pictorial panel.","w":["sign"],"t":{"MARKER":"A Sign type formed of a vertical post (possibly with some lettering or symbols) usually used to deli","MIRROR":"A sign type that provides information via a reflective mirror surface.","PICTORAL":"A sign type formed of a flat plate with some written or symbolic images on it."}},"IFCSIGNAL":{"d":"A signal is an active device that conveys information or instructions to users, by means of an audio, visual signal or a combination of both.","w":["signal"],"t":{"AUDIO":"A signal type formed of an active device conveying information by emitting an audio signal such as a","MIXED":"A signal type formed of an active device conveying information in both a visual and audio manner.","VISUAL":"A signal type formed of an active device conveying information in a visual manner such as a light, c"}},"IFCSLAB":{"d":"A slab is a component of the construction that may enclose a space vertically. The slab may provide the lower support (floor) or upper construction (roof slab) in any space in a building.","w":["slab"],"t":{"APPROACH_SLAB":"Iis part of bridge abutment providing transition from embankment to the bridge","BASESLAB":"The slab is used to represent a floor slab against the ground (and thereby being a part of the found","FLOOR":"The slab is used to represent a floor slab or a bridge deck.","LANDING":"The slab is used to represent a landing within a stair or ramp.","PAVING":"Rigid pavement course of a road or other paved area, usually concrete.","ROOF":"The slab is used to represent a roof slab (either flat or sloped).","SIDEWALK":"The slab is used to represent a sidewalk.","TRACKSLAB":"A track slab is a reinforced concrete slab or prestressed reinforced concrete slab, which is a main","WEARING":"The slab is used to represent a wearing surface."}},"IFCSLABELEMENTEDCASE":{"d":"The IfcSlabElementedCase defines a slab with certain constraints for the provision of its components. The IfcSlabElementedCase handles all cases of slabs, that are decomposed into parts:","w":["slab","elemented","case"],"t":{"BASESLAB":"","FLOOR":"","LANDING":"","ROOF":""}},"IFCSLABSTANDARDCASE":{"d":"The standard slab, IfcSlabStandardCase, defines a slab with certain constraints for the provision of material usage, parameters and with certain constraints for the geometric representation.","w":["slab","standard","case"],"t":{"BASESLAB":"","FLOOR":"","LANDING":"","ROOF":""}},"IFCSOLARDEVICE":{"d":"A solar device converts solar radiation into other energy such as electric current or thermal energy.","w":["solar","device"],"t":{"SOLARCOLLECTOR":"A device that converts solar radiation into thermal energy (heating water, etc.).","SOLARPANEL":"A device that converts solar radiation into electric current."}},"IFCSPACEHEATER":{"d":"Space heaters utilize a combination of radiation and/or natural convection using a heating source such as electricity, steam or hot water to heat a limited space or area.","w":["space","heater"],"t":{"CONVECTOR":"A heat-distributing unit that operates with gravity-circulated air.","RADIATOR":"A heat-distributing unit that operates with thermal radiation."}},"IFCSTACKTERMINAL":{"d":"A stack terminal is placed at the top of a ventilating stack (such as to prevent ingress by birds or rainwater) or rainwater pipe (to act as a collector or hopper for discharge from guttering).","w":["stack","terminal"],"t":{"BIRDCAGE":"Guard cage, typically wire mesh, at the top of the stack preventing access by birds.","COWL":"A cowling placed at the top of a stack to eliminate downdraft.","RAINWATERHOPPER":"A box placed at the top of a rainwater downpipe to catch rainwater from guttering."}},"IFCSTAIR":{"d":"A stair is a vertical passageway allowing occupants to walk (step) from one floor level to another floor level at a different elevation. It may include a landing as an intermediate floor slab.","w":["stair"],"t":{"CURVED_RUN_STAIR":"A stair extending from one level to another without turns or winders.","DOUBLE_RETURN_STAIR":"A stair having one straight flight to a wide quarterspace landing, and two side flights from that la","HALF_TURN_STAIR":"A stair making a 180° turn, consisting of two straight flights connected","HALF_WINDING_STAIR":"A stair consisting of one flight with one half winder, which makes a 180° turn.","LADDER":"a piece of equipment consisting of a series of bars or steps between two upright elements used for c","QUARTER_TURN_STAIR":"A stair making a 90° turn, consisting of two straight flights connected by a quarterspace landing.","QUARTER_WINDING_STAIR":"A stair consisting of one flight with a quarter winder, which is making a 90° turn.","SPIRAL_STAIR":"A stair constructed with winders around a circular newel often without landings.","STRAIGHT_RUN_STAIR":"A stair extending from one level to another without turns or winders.","THREE_QUARTER_TURN_STAIR":"A stair making a 270° turn, consisting of four straight flights connected by three quarterspace land","THREE_QUARTER_WINDING_STAIR":"A stair consisting of one flight with three quarter winders, which make a 90° turn.","TWO_CURVED_RUN_STAIR":"A curved stair consisting of two curved flights without turns but with one landing.","TWO_QUARTER_TURN_STAIR":"A stair making a 180° turn, consisting of three straight flights connected by two quarterspace landi","TWO_QUARTER_WINDING_STAIR":"A stair consisting of one flight with two quarter winders, which make a 90° turn.","TWO_STRAIGHT_RUN_STAIR":"A straight stair consisting of two straight flights without turns but with one landing."}},"IFCSTAIRFLIGHT":{"d":"A stair flight is an assembly of building components in a single \"run\" of stair steps (not interrupted by a landing). The stair steps and any stringers are included in the stair flight.","w":["stair","flight"],"t":{"CURVED":"A stair flight with a curved walking line.","FREEFORM":"A stair flight with a free form walking line (and outer boundaries).","SPIRAL":"A stair flight with a circular or elliptic walking line.","STRAIGHT":"A stair flight with a straight walking line.","WINDER":"A stair flight with a walking line including straight and curved sections."}},"IFCSURFACEFEATURE":{"d":"A surface feature is a modification at (onto, or into) of the surface of an element. Parts of the surface of the entire surface may be affected.","w":["surface","feature"],"t":{"DEFECT":"Detected defect on the surface of an element, such as corroded or eroded area.","HATCHMARKING":"surface markings defined by enclosed 2d shape with defined hatch fillings.","LINEMARKING":"2D lines painted on pavement surfaces to form boundaries, centrelines and edge markings.","MARK":"A point, line, cross, or other mark, applied for example for easier adjustment of elements during as","NONSKIDSURFACING":"Paint or surfacing to prevent sliding or skidding.","PAVEMENTSURFACEMARKING":"Painted or chemical lines or symbols on the surface of pavements (a road or paved area)","RUMBLESTRIP":"Raised and often textured strips on road center line or on shoulder, or across lanes to alert driver","SYMBOLMARKING":"Surface markings that convey information in the form of symbols and shapes such as arrows, text or p","TAG":"A name tag, which allows to identify an element during production, delivery and assembly.","TRANSVERSERUMBLESTRIP":"Type of rumble strip running across lane(s).","TREATMENT":"A subtractive surface feature, e.g. grinding, or an additive surface feature, e.g."}},"IFCSWITCHINGDEVICE":{"d":"A switch is used in a cable distribution system (electrical circuit) to control or modulate the flow of electricity.","w":["switching","device"],"t":{"CONTACTOR":"An electrical device used to control the flow of power in a circuit on or off.","DIMMERSWITCH":"A dimmer switch has variable positions, and may adjust electrical power or other setting (according","EMERGENCYSTOP":"An emergency stop device acts to remove as quickly as possible any danger that may have arisen unexp","KEYPAD":"A set of buttons or switches, each potentially applicable to a different device.","MOMENTARYSWITCH":"A momentary switch has no position, and may trigger some action to occur.","RELAY":"A device designed to produce sudden predetermined changes in one or more electric output circuits, w","SELECTORSWITCH":"A selector switch has multiple positions, and may change the source or level of power or other setti","STARTER":"A starter is a switch which in the closed position controls the application of power to an electrica","START_AND_STOP_EQUIPMENT":"A switch for alternatively closing and opening one or more electric circuits.","SWITCHDISCONNECTOR":"A switch disconnector is a switch which in the open position satisfies the isolating requirements sp","TOGGLESWITCH":"A toggle switch has two positions, and may enable or isolate electrical power or other setting (acco"}},"IFCSYSTEMFURNITUREELEMENT":{"d":"A system furniture element defines components of modular furniture which are not directly placed in a building structure but aggregated inside furniture.","w":["system","furniture","element"],"t":{"PANEL":"Vertical panel used to divide work spaces.","SUBRACK":"A subrack is a part of technical cabinet which is used to store and mount pluggable electric subunit","WORKSURFACE":"Workstation countertop."}},"IFCTANK":{"d":"A tank is a vessel or container in which a fluid or gas is stored for later use.","w":["tank"],"t":{"BASIN":"An arbitrary open tank type.","BREAKPRESSURE":"An open container that breaks the hydraulic pressure in a distribution system, typically located bet","EXPANSION":"A closed container used in a closed fluid distribution system to mitigate the effects of thermal exp","FEEDANDEXPANSION":"An open tank that is used for both storage and thermal expansion.","OILRETENTIONTRAY":"An open container for environmental protection and storage of chemical products.","PRESSUREVESSEL":"A closed container used for storing fluids or gases at a pressure different from the ambient pressur","STORAGE":"An open or closed container used for storing a fluid at ambient pressure and from which it can be su","VESSEL":"An arbitrary closed tank type."}},"IFCTENDON":{"d":"A tendon is a steel element such as a wire, cable, bar, rod, or strand used to impart prestress to concrete when the element is tensioned.","w":["tendon"],"t":{"BAR":"The tendon is configured as a bar.","COATED":"The tendon is coated.","STRAND":"The tendon is a strand.","WIRE":"The tendon is a wire."}},"IFCTENDONANCHOR":{"d":"A tendon anchor is the end connection for tendons in prestressed or posttensioned concrete.","w":["tendon","anchor"],"t":{"COUPLER":"The anchor is an intermediate device which connects two tendons.","FIXED_END":"The anchor fixes the end of a tendon.","TENSIONING_END":"The anchor is used or can be used to prestress the tendon."}},"IFCTENDONCONDUIT":{"d":"A TendonConduit represents the components of the conduit system for tendons embedded in concrete structure.","w":["tendon","conduit"],"t":{"COUPLER":"A part to connect the conduits located in two different deck segments and related to the same tendon","DIABOLO":"A part of tendon conduit associated to deviator.","DUCT":"A Sleeve or duct is related to the thickness of the conduit depending on the conduit, either cast in","GROUTING_DUCT":"An additional small conduit connected to the main conduit to allow grouting in case of bonded post-t","TRUMPET":"A specific part of conduit which has to be widened when reaching the tendon anchor because the stran"}},"IFCTRACKELEMENT":{"d":"A track element is a built element used specifically in the track domain in railway.","w":["track","element"],"t":{"BLOCKINGDEVICE":"A device composed of pneumatic, mechanic or electric components causing the braking of a train in ca","DERAILER":"A fixed device which, when placed on the rail, derails the wheels of a vehicle, and serves to protec","FROG":"A frog is an arrangement ensuring the intersection of two opposite running edges of turnouts or diam","HALF_SET_OF_BLADES":"A half set of blades consists of one stock rail and its switch rail complete with small fittings.","SLEEPER":"A sleeper is a track element that supports running rails, guard rails and check rails usually at rig","SPEEDREGULATOR":"A device composed of pneumatic, mechanic or electric components causing the breaking of a train in c","TRACKENDOFALIGNMENT":"A track end of alignment is a special functional installation such as axle-gauge changeover point or","VEHICLESTOP":"A fixed installation at the end of the track which stops any vehicle movement (e.g., buffer stop, sa"}},"IFCTRANSFORMER":{"d":"A transformer is an inductive stationary device that transfers electrical energy from one circuit to another.","w":["transformer"],"t":{"CHOPPER":"A chopper is an electronic power DC convertor without an intermediate AC link giving a variable outp","COMBINED":"A transformer that changes different quantities between circuits.","CURRENT":"A transformer that changes the current between circuits.","FREQUENCY":"A transformer that changes the frequency between circuits.","INVERTER":"A transformer that converts from direct current (DC) to alternating current (AC).","RECTIFIER":"A transformer that converts from alternating current (AC) to direct current (DC).","VOLTAGE":"A transformer that changes the voltage between circuits."}},"IFCTRANSPORTELEMENT":{"d":"A transport element is a generalization of all transport related objects that move people, animals or goods within a Facility.","w":["transport","element"],"t":{"CRANEWAY":"A crane way system, normally including the crane rails, fasteners and the crane.","ELEVATOR":"Elevator or lift being a transport device to move people or goods vertically.","ESCALATOR":"Escalator being a transport device to move people.","HAULINGGEAR":"A device used for hauling goods.","LIFTINGGEAR":"A device used for lifting or lowering heavy goods.","MOVINGWALKWAY":"Moving walkway being a transport device to move people horizontally or on an incline."}},"IFCTUBEBUNDLE":{"d":"A tube bundle is a device consisting of tubes and bundles of tubes used for heat transfer and contained typically within other energy conversion devices, such as a chiller or coil.","w":["tube","bundle"],"t":{"FINNED":"Finned tube bundle type."}},"IFCUNITARYCONTROLELEMENT":{"d":"A unitary control element combines a number of control components into a single product, such as a thermostat or humidistat.","w":["unitary","control","element"],"t":{"ALARMPANEL":"A control element at which alarms are annunciated.","BASESTATIONCONTROLLER":"A base station controller (BSC) is a network component with the functions for controlling one or mor","COMBINED":"Combination of at least two predefined types of unitary control element.","CONTROLPANEL":"A control element at which devices that control or monitor the operation of a site, building or part","GASDETECTIONPANEL":"A control element at which the detection of gas is annunciated.","HUMIDISTAT":"A control element that senses and regulates the humidity of a system or space so that the humidity i","INDICATORPANEL":"A control element at which equipment operational status, condition, safety state or other required p","MIMICPANEL":"A control element at which information that is available elsewhere is repeated or 'mimicked'.","THERMOSTAT":"A control element that senses and regulates the temperature of an element, system or space so that t","WEATHERSTATION":"A control element that senses multiple climate properties such as temperature, humidity, pressure, w"}},"IFCUNITARYEQUIPMENT":{"d":"Unitary equipment typically combine a number of components into a single product, such as air handlers, pre-packaged rooftop air-conditioning units, heat pumps, and split systems.","w":["unitary","equipment"],"t":{"AIRCONDITIONINGUNIT":"A unitary packaged air-conditioning unit typically used in residential or light commercial applicati","AIRHANDLER":"A unitary air handling unit typically containing a fan, economizer, and coils.","DEHUMIDIFIER":"A unitary packaged dehumidification unit.","ROOFTOPUNIT":"A packaged assembly that is either field-erected or manufactured atop the roof of a large residentia","SPLITSYSTEM":"A system which separates the compressor from the evaporator, but acts as a unitary component typical"}},"IFCVALVE":{"d":"A valve is used in a building services piping distribution system to control or modulate the flow of the fluid.","w":["valve"],"t":{"AIRRELEASE":"Valve used to release air from a pipe or fitting.","ANTIVACUUM":"Valve that opens to admit air if the pressure falls below atmospheric pressure.","CHANGEOVER":"Valve that enables flow to be switched between pipelines (3 or 4 port).","CHECK":"Valve that permits water to flow in one direction only and is enclosed when there is no flow (2 port","COMMISSIONING":"Valve used to facilitate commissioning of a system (2 port).","DIVERTING":"Valve that enables flow to be diverted from one branch of a pipeline to another (3 port).","DOUBLECHECK":"An assembly that incorporates two valves used to prevent backflow.","DOUBLEREGULATING":"Valve used to facilitate regulation of fluid flow in a system.","DRAWOFFCOCK":"A valve used to remove fluid from a piping system.","FAUCET":"Faucet valve typically used as a flow discharge.","FLUSHING":"Valve that flushes a predetermined quantity of water to cleanse a toilet, urinal, etc.","GASCOCK":"Valve that is used for controlling the flow of gas.","GASTAP":"Gas tap typically used for venting or discharging gas from a system.","ISOLATING":"Valve that closes off flow in a pipeline.","MIXING":"Valve that enables flow from two branches of a pipeline to be mixed together (3 port).","PRESSUREREDUCING":"Valve that reduces the pressure of a fluid immediately downstream of its position in a pipeline to a","PRESSURERELIEF":"Spring or weight loaded valve that automatically discharges to a safe place fluid that has built up","REGULATING":"Valve used to facilitate regulation of fluid flow in a system.","SAFETYCUTOFF":"Valve that closes under the action of a safety mechanism such as a drop weight, solenoid etc.","STEAMTRAP":"Valve that restricts flow of steam while allowing condensate to pass through.","STOPCOCK":"An isolating valve used on a domestic water service."}},"IFCVEHICLE":{"d":"Piece of equipment designed to transport people or cargo.","w":["vehicle"],"t":{"CARGO":"A mobile transport element that represents a discrete unit of cargo managed by a facility.","ROLLINGSTOCK":"Refers to railway vehicles, including both powered and unpowered vehicles, for example locomotives,","VEHICLE":"A generalisation of a vehicle that interacts with a facility (e.g.","VEHICLEAIR":"A specialisation of a vehicle that represents powered and unpowered flying vehicles, such as airplan","VEHICLEMARINE":"A specialisation of a vehicle that operates on water as a marine vessel.","VEHICLETRACKED":"A specialisation of a vehicle that operates on land tracked (Caterpillar).","VEHICLEWHEELED":"A specialisation of a vehicle that operates on land as a multi wheeled vehicle such as a car, lorry,"}},"IFCVIBRATIONDAMPER":{"d":"A vibration damper is a device used to minimize the effects of vibration in a structure by dissipating kinetic energy. The damper may be passive (elastic, frictional, inertia) or active (in a system using sensors and actuators).","w":["vibration","damper"],"t":{"BACKDRAFTDAMPER":"","BALANCINGDAMPER":"","BLASTDAMPER":"","CONTROLDAMPER":"","FIREDAMPER":"","FIRESMOKEDAMPER":"","FUMEHOODEXHAUST":"","GRAVITYDAMPER":"","GRAVITYRELIEFDAMPER":"","RELIEFDAMPER":"","SMOKEDAMPER":""}},"IFCVIBRATIONISOLATOR":{"d":"A vibration isolator is a device used to minimize the effects of vibration transmissibility in a structure.","w":["vibration","isolator"],"t":{"BASE":"Base isolator preventing transfer of energy from the ground to the structure.","COMPRESSION":"Compression type vibration isolator.","SPRING":"Spring type vibration isolator."}},"IFCVIRTUALELEMENT":{"d":"A virtual element is a special element used to provide imaginary, placeholder, or provisional areas, volumes, and boundaries.","w":["virtual","element"],"t":{"BOUNDARY":"An imaginary boundary, such as between two adjacent spaces that are not separated by a physical boun","CLEARANCE":"The virtual element denotes a clearance area or volume.","PROVISIONFORVOID":"The virtual element denotes a proposed provision for voids (an proposed opening not applied as void"}},"IFCVOIDINGFEATURE":{"d":"A voiding feature is a modification of an element which reduces its volume.","w":["voiding","feature"],"t":{"CHAMFER":"A skewed plane end cut, removing material only across a part of the profile of the voided element.","CUTOUT":"An internal cutout (creating an opening) or external cutout (creating a recess) of arbitrary shape.","EDGE":"A shape modification along an edge of the element with the edge length as the predominant dimension","HOLE":"A circular or slotted or threaded hole, typically but not necessarily of smaller dimension than what","MITER":"A skewed plane end cut, removing material across the entire profile of the voided element.","NOTCH":"An external cutout of with a mostly rectangular cutting profile."}},"IFCWALL":{"d":"The wall represents a vertical construction that may bound or subdivide spaces. Wall are usually vertical, or nearly vertical, planar elements, often designed to bear structural loads.","w":["wall"],"t":{"ELEMENTEDWALL":"A stud wall framed with studs and faced with sheetings, sidings, wallboard, or plasterwork.","MOVABLE":"A movable wall that is either movable, such as folding wall or a sliding wall, or can be easily remo","PARAPET":"A wall-like barrier to protect human or vehicle from falling, or to prevent the spread of fires.","PARTITIONING":"A wall designed to partition spaces that often has a light-weight, sandwich-like construction (e.g.","PLUMBINGWALL":"A pier, or enclosure, or encasement, normally used to enclose plumbing in sanitary rooms.","POLYGONAL":"A polygonal wall, extruded vertically, where the wall thickness varies along the wall path.","RETAININGWALL":"A supporting wall used to protect against soil layers behind.","SHEAR":"A wall designed to withstand shear loads.","SOLIDWALL":"A massive wall construction for the wall core being the single layer or having multiple layers attac","STANDARD":"A standard wall, extruded vertically with a constant thickness along the wall path.","WAVEWALL":"Protective wall or screen to block overtopping and impact of waves across a breakwater"}},"IFCWALLELEMENTEDCASE":{"d":"The IfcWallElementedCase defines a wall with certain constraints for the provision of its components. The IfcWallElementedCase handles all cases of walls, that are decomposed into parts:","w":["wall","elemented","case"],"t":{"ELEMENTEDWALL":"","MOVABLE":"","PARAPET":"","PARTITIONING":"","PLUMBINGWALL":"","POLYGONAL":"","SHEAR":"","SOLIDWALL":"","STANDARD":""}},"IFCWALLSTANDARDCASE":{"d":"The IfcWallStandardCase defines a wall with certain constraints for the provision of parameters and with certain constraints for the geometric representation.","w":["wall","standard","case"],"t":{"ELEMENTEDWALL":"","MOVABLE":"","PARAPET":"","PARTITIONING":"","PLUMBINGWALL":"","POLYGONAL":"","RETAININGWALL":"","SHEAR":"","SOLIDWALL":"","STANDARD":"","WAVEWALL":""}},"IFCWASTETERMINAL":{"d":"A waste terminal has the purpose of collecting or intercepting waste from one or more sanitary terminals or other fluid waste generating equipment and discharging it into a single waste/drainage system.","w":["waste","terminal"],"t":{"FLOORTRAP":"Pipe fitting, set into the floor, that retains liquid to prevent the passage of foul air","FLOORWASTE":"Pipe fitting, set into the floor, that collects waste water and discharges it to a separate trap.","GULLYSUMP":"Pipe fitting or assembly of fittings to receive surface water or waste water, fitted with a grating","GULLYTRAP":"Pipe fitting or assembly of fittings that receives surface water or waste water; fitted with a grati","ROOFDRAIN":"Pipe fitting, set into the roof, that collects rainwater for discharge into the rainwater system.","WASTEDISPOSALUNIT":"Electrically operated device that reduces kitchen or other waste into fragments small enough to be f","WASTETRAP":"Pipe fitting, set adjacent to a sanitary terminal, that retains liquid to prevent the passage of fou"}},"IFCWINDOW":{"d":"The window is a building element that is predominately used to provide natural light and fresh air. It includes vertical opening but also horizontal opening such as skylights or light domes.","w":["window"],"t":{"LIGHTDOME":"A special window that lies horizonally in a roof slab opening.","SKYLIGHT":"A window within a sloped building element, usually a roof slab.","WINDOW":"A standard window usually within a wall opening, as a window panel in a curtain wall, or as a \"free"}},"IFCWINDOWSTANDARDCASE":{"d":"The standard window, IfcWindowStandardCase, defines a window with certain constraints for the provision of operation types, opening directions, frame and lining parameters, construction types and with certain constraints for the g","w":["window","standard","case"],"t":{"LIGHTDOME":"","SKYLIGHT":"","WINDOW":""}}},"syn":{"stud":[["IFCMEMBER","STUD"]],"studs":[["IFCMEMBER","STUD"]],"dwang":[["IFCMEMBER","MEMBER"]],"nog":[["IFCMEMBER","MEMBER"]],"noggin":[["IFCMEMBER","MEMBER"]],"nogging":[["IFCMEMBER","MEMBER"]],"blocking":[["IFCMEMBER","MEMBER"]],"plate":[["IFCMEMBER","PLATE"]],"rafter":[["IFCMEMBER","RAFTER"]],"purlin":[["IFCMEMBER","PURLIN"]],"brace":[["IFCMEMBER","BRACE"]],"bracing":[["IFCMEMBER","BRACE"]],"strut":[["IFCMEMBER","STRUT"]],"mullion":[["IFCMEMBER","MULLION"]],"stringer":[["IFCMEMBER","STRINGER"]],"post":[["IFCMEMBER","POST"]],"joist":[["IFCBEAM","JOIST"]],"bearer":[["IFCBEAM","BEAM"]],"lintel":[["IFCBEAM","LINTEL"]],"beam":[["IFCBEAM","BEAM"]],"column":[["IFCCOLUMN","COLUMN"]],"pilaster":[["IFCCOLUMN","PILASTER"]],"pile":[["IFCPILE",null]],"footing":[["IFCFOOTING",null]],"pad":[["IFCFOOTING","PAD_FOOTING"]],"slab":[["IFCSLAB",null]],"floor":[["IFCSLAB","FLOOR"]],"landing":[["IFCSLAB","LANDING"]],"paving":[["IFCSLAB","PAVING"]],"roof":[["IFCROOF",null]],"chimney":[["IFCCHIMNEY",null]],"ceiling":[["IFCCOVERING","CEILING"]],"cladding":[["IFCCOVERING","CLADDING"]],"skirting":[["IFCCOVERING","SKIRTINGBOARD"]],"scotia":[["IFCCOVERING","MOLDING"]],"architrave":[["IFCCOVERING","MOLDING"]],"insulation":[["IFCCOVERING","INSULATION"]],"roofing":[["IFCCOVERING","ROOFING"]],"carpet":[["IFCCOVERING","FLOORING"]],"vinyl":[["IFCCOVERING","FLOORING"]],"flooring":[["IFCCOVERING","FLOORING"]],"membrane":[["IFCCOVERING","MEMBRANE"]],"handrail":[["IFCRAILING","HANDRAIL"]],"balustrade":[["IFCRAILING","BALUSTRADE"]],"guardrail":[["IFCRAILING","GUARDRAIL"]],"railing":[["IFCRAILING",null]],"stair":[["IFCSTAIR",null]],"ramp":[["IFCRAMP",null]],"door":[["IFCDOOR","DOOR"]],"gate":[["IFCDOOR","GATE"]],"window":[["IFCWINDOW","WINDOW"]],"skylight":[["IFCWINDOW","SKYLIGHT"]],"curtain":[["IFCCURTAINWALL",null]],"parapet":[["IFCWALL","PARAPET"]],"wall":[["IFCWALL",null]],"retaining":[["IFCWALL","RETAININGWALL"]],"shower":[["IFCSANITARYTERMINAL","SHOWER"]],"toilet":[["IFCSANITARYTERMINAL","TOILETPAN"]],"wc":[["IFCSANITARYTERMINAL","TOILETPAN"]],"basin":[["IFCSANITARYTERMINAL","WASHHANDBASIN"]],"sink":[["IFCSANITARYTERMINAL","SINK"]],"bath":[["IFCSANITARYTERMINAL","BATH"]],"urinal":[["IFCSANITARYTERMINAL","URINAL"]],"gutter":[["IFCPIPESEGMENT","GUTTER"]],"downpipe":[["IFCPIPESEGMENT","RIGIDSEGMENT"]],"pipe":[["IFCPIPESEGMENT",null]],"duct":[["IFCDUCTSEGMENT",null]],"valve":[["IFCVALVE",null]],"pump":[["IFCPUMP",null]],"fan":[["IFCFAN",null]],"boiler":[["IFCBOILER",null]],"tank":[["IFCTANK",null]],"cable":[["IFCCABLESEGMENT",null]],"switchboard":[["IFCELECTRICDISTRIBUTIONBOARD","SWITCHBOARD"]],"luminaire":[["IFCLIGHTFIXTURE",null]],"light":[["IFCLIGHTFIXTURE",null]],"socket":[["IFCOUTLET","POWEROUTLET"]],"outlet":[["IFCOUTLET",null]],"diffuser":[["IFCAIRTERMINAL","DIFFUSER"]],"grille":[["IFCAIRTERMINAL","GRILLE"]],"louvre":[["IFCAIRTERMINAL","LOUVRE"]],"sprinkler":[["IFCFIRESUPPRESSIONTERMINAL","SPRINKLER"]],"bolt":[["IFCMECHANICALFASTENER","BOLT"]],"nail":[["IFCMECHANICALFASTENER","NAIL"]],"screw":[["IFCMECHANICALFASTENER","SCREW"]],"anchor":[["IFCMECHANICALFASTENER","ANCHORBOLT"]],"bracket":[["IFCDISCRETEACCESSORY","BRACKET"]],"rebar":[["IFCREINFORCINGBAR",null]],"reo":[["IFCREINFORCINGBAR",null]],"reinforcement":[["IFCREINFORCINGBAR",null]],"mesh":[["IFCREINFORCINGMESH",null]],"truss":[["IFCELEMENTASSEMBLY","TRUSS"]],"bed":[["IFCFURNITURE","BED"]],"chair":[["IFCFURNITURE","CHAIR"]],"desk":[["IFCFURNITURE","DESK"]],"table":[["IFCFURNITURE","TABLE"]],"sofa":[["IFCFURNITURE","SOFA"]],"wardrobe":[["IFCFURNITURE",null]],"shelf":[["IFCFURNITURE","SHELF"]],"cabinet":[["IFCFURNITURE",null]],"joinery":[["IFCFURNITURE",null]],"kerb":[["IFCKERB",null]],"sleeper":[["IFCTRACKELEMENT","SLEEPER"]]}};
+
+        // =====================================================================
+        // SUGGESTIONS BRANCH -- keyword -> Class / PredefinedType / UserDefined
+        //
+        // Two sources, both fully offline:
+        //   1. history  -- what YOU reclassified before (learned, saved to a JSON
+        //                  file alongside the app, split per IFC schema version)
+        //   2. index    -- a built-in starter index (SUGGEST_SEED) condensed from the
+        //                  IfcOpenShell IFC documentation plus a NZ trade-word list
+        // History is always offered first. Only the section of the database that
+        // matches the opened file's schema (IFC2X3 / IFC4 / IFC4X3) is ever used.
+        // =====================================================================
+
+        // Words that carry no meaning for classification (model/family noise).
+        const SUGG_STOP = new Set(['the','and','for','with','from','type','types','generic','model','family','basic','default','item','object','element','elements','new','old','copy','temp','unnamed','ifc','revit','typ','std','obj','mm']);
+        // PredefinedType words too vague to count as a match on their own.
+        const SUGG_GENERIC_TYPES = new Set(['STANDARD','MEMBER','ELEMENT','COMPLEX','PARTIAL','NOTDEFINED','USERDEFINED']);
+        const SUGG_DB_KEY = 'reclass_suggest_db_v1';
+        const SUGG_MAX_PER_TOKEN = 8;
+
+        function suggEsc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // Light plural handling so "studs"/"stud" and "doors"/"door" match.
+        function suggStem(w) {
+            if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+            if (w.length > 4 && /(sses|xes|ches|shes|oes)$/.test(w)) return w.slice(0, -2);
+            if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) return w.slice(0, -1);
+            return w;
+        }
+
+        // Splits a name into useful lower-case keywords. Anything containing a digit
+        // (sizes like 90x45, levels like L1, ids) is dropped; so are very short words.
+        function suggTokens(text) {
+            if (!text) return [];
+            const spaced = String(text).replace(/([a-z])([A-Z])/g, '$1 $2');
+            const out = [];
+            const seen = new Set();
+            spaced.toLowerCase().split(/[^a-z0-9]+/).forEach(raw => {
+                if (!raw || raw.length < 2 || /\d/.test(raw)) return;
+                const t = suggStem(raw);
+                if (SUGG_STOP.has(t) || seen.has(t)) return;
+                seen.add(t);
+                out.push(t);
+            });
+            return out;
+        }
+
+        // ---- Built-in index (built once, lazily) ----
+        let SUGG_INDEX = null;
+        function suggIndex() {
+            if (SUGG_INDEX) return SUGG_INDEX;
+            const classes = {};
+            const df = {};
+            const names = Object.keys(SUGGEST_SEED.classes);
+            names.forEach(cls => {
+                const s = SUGGEST_SEED.classes[cls];
+                const types = {};
+                Object.keys(s.t || {}).forEach(tp => {
+                    types[tp] = {
+                        words: new Set(tp.toLowerCase().split('_').map(suggStem)),
+                        desc: new Set(suggTokens(s.t[tp]).filter(t => t.length >= 4)),
+                        text: s.t[tp]
+                    };
+                });
+                const descTok = new Set(suggTokens(s.d).filter(t => t.length >= 4));
+                descTok.forEach(t => { df[t] = (df[t] || 0) + 1; });
+                classes[cls] = { words: new Set((s.w || []).map(suggStem)), descTok, types, text: s.d };
+            });
+            SUGG_INDEX = { classes, df, N: names.length };
+            return SUGG_INDEX;
+        }
+
+        // Candidates from the built-in index for a token list, limited to classes and
+        // types that really exist in the ACTIVE schema.
+        function suggSeedCandidates(tokens) {
+            const idx = suggIndex();
+            const tbl = IFC4X3_SCHEMA; // = the active schema's table
+            const classScore = {}, descScore = {}, typeScore = {}, matched = {};
+            const bump = (map, key, v) => { map[key] = (map[key] || 0) + v; };
+            const note = (cls, t) => { (matched[cls] = matched[cls] || new Set()).add(t); };
+            const idf = t => idx.df[t] ? Math.log(1 + idx.N / idx.df[t]) : 0;
+
+            tokens.forEach(t => {
+                // 1. trade-word list
+                (SUGGEST_SEED.syn[t] || []).forEach(([c, tp]) => {
+                    if (!tbl[c]) return;
+                    bump(classScore, c, 8); note(c, t);
+                    if (tp && tbl[c].types && tbl[c].types.includes(tp)) {
+                        typeScore[c] = typeScore[c] || {};
+                        bump(typeScore[c], tp, 4);
+                    }
+                });
+                if (t.length < 3) return;
+                // 2. class names, type names, descriptions
+                for (const cls in idx.classes) {
+                    if (!tbl[cls]) continue;
+                    const ci = idx.classes[cls];
+                    if (ci.words.has(t)) { bump(classScore, cls, 6); note(cls, t); }
+                    if (ci.descTok.has(t)) bump(descScore, cls, Math.min(1.5, 0.5 * idf(t)));
+                    (tbl[cls].types || []).forEach(tp => {
+                        const ti = ci.types[tp];
+                        if (!ti || SUGG_GENERIC_TYPES.has(tp)) return;
+                        typeScore[cls] = typeScore[cls] || {};
+                        if (ti.words.has(t)) { bump(typeScore[cls], tp, 6); note(cls, t); }
+                        else if (ti.desc.has(t)) bump(typeScore[cls], tp, Math.min(2, 0.6 * idf(t)));
+                    });
+                }
+            });
+
+            const keys = new Set([...Object.keys(classScore), ...Object.keys(descScore), ...Object.keys(typeScore)]);
+            const out = [];
+            keys.forEach(cls => {
+                if (cls === 'IFCBUILDINGELEMENTPROXY' || !tbl[cls]) return;
+                let bestType = null, bestTypeScore = 0;
+                const ts = typeScore[cls] || {};
+                Object.keys(ts).forEach(tp => { if (ts[tp] > bestTypeScore) { bestTypeScore = ts[tp]; bestType = tp; } });
+                if (bestTypeScore < 3) { bestType = null; bestTypeScore = 0; }
+                let score = (classScore[cls] || 0) + Math.min(4, descScore[cls] || 0) + bestTypeScore;
+                if (/STANDARDCASE$|ELEMENTEDCASE$/.test(cls)) score -= 3; // deprecated variants rank behind the plain class
+                if (score < 4) return;
+                const ci = idx.classes[cls];
+                out.push({
+                    cls, pre: bestType, ud: null, score, src: 'index',
+                    why: [...(matched[cls] || [])],
+                    text: (bestType && ci.types[bestType] && ci.types[bestType].text) || ci.text || ''
+                });
+            });
+            out.sort((a, b) => b.score - a.score || a.cls.length - b.cls.length);
+            return out.slice(0, 5);
+        }
+
+        // ---- Learned history database ----
+        function suggEmptyDB() {
+            return { app: 'ReClass', kind: 'suggestions', version: 1, updated: null,
+                     schemas: { IFC2X3: { kw: {} }, IFC4: { kw: {} }, IFC4X3: { kw: {} } } };
+        }
+        let SUGG_DB = suggEmptyDB();
+        let suggDbHandle = null;     // file handle once a file has been opened/saved
+        let suggDbFileName = null;
+        let suggDbDirty = false;     // changes not yet written to the file
+        let suggKeepDescription = false;
+
+        function suggToday() { return new Date().toISOString().slice(0, 10); }
+
+        // Merges another database into the current one (never double counts: it keeps
+        // the larger count when the same keyword/class/type is in both).
+        function suggMerge(incoming) {
+            if (!incoming || incoming.kind !== 'suggestions' || !incoming.schemas) throw new Error('Not a ReClass suggestions file.');
+            ['IFC2X3', 'IFC4', 'IFC4X3'].forEach(sch => {
+                const src = (incoming.schemas[sch] || {}).kw || {};
+                const dst = SUGG_DB.schemas[sch].kw;
+                Object.keys(src).forEach(tok => {
+                    (src[tok] || []).forEach(e => {
+                        if (!e || !e.c) return;
+                        const list = dst[tok] = dst[tok] || [];
+                        const hit = list.find(x => x.c === e.c && (x.p || null) === (e.p || null) && (x.u || null) === (e.u || null));
+                        if (hit) { hit.n = Math.max(hit.n, e.n || 1); if ((e.d || '') > (hit.d || '')) hit.d = e.d; }
+                        else list.push({ c: e.c, p: e.p || null, u: e.u || null, n: e.n || 1, d: e.d || suggToday() });
+                        if (list.length > SUGG_MAX_PER_TOKEN) { list.sort((a, b) => b.n - a.n); list.length = SUGG_MAX_PER_TOKEN; }
+                    });
+                });
+            });
+        }
+
+        function suggSaveLocal() { try { localStorage.setItem(SUGG_DB_KEY, JSON.stringify(SUGG_DB)); } catch (e) { /* storage may be blocked -- file save still works */ } }
+        function suggLoadLocal() { try { const raw = localStorage.getItem(SUGG_DB_KEY); if (raw) suggMerge(JSON.parse(raw)); } catch (e) { /* ignore a corrupt backup */ } }
+
+        function suggKeywordCount(schema) { return Object.keys(SUGG_DB.schemas[schema].kw).length; }
+
+        // Records what the user chose, keyed by the keywords in each element's ORIGINAL
+        // name (plus its ObjectType). Returns how many keywords were new.
+        function suggLearn(elems, cls, preType, userType) {
+            if (!cls || cls === 'IFCBUILDINGELEMENTPROXY') return { added: 0, total: 0 };
+            let pre = (preType && preType !== 'NOTDEFINED') ? preType : null;
+            const ud = userType || null;
+            if (ud) pre = 'USERDEFINED';
+            const kw = SUGG_DB.schemas[ACTIVE_SCHEMA_NAME].kw;
+            let added = 0, total = 0;
+            elems.forEach(el => {
+                suggUnlearnElement(el, true); // re-applying replaces what this element taught last time
+                el.learnedLog = [];
+                suggTokens(suggElemText(el)).forEach(tok => {
+                    if (tok.length < 3) return;
+                    total++;
+                    el.learnedLog.push({ s: ACTIVE_SCHEMA_NAME, t: tok, c: cls, p: pre, u: ud });
+                    const isNew = !kw[tok];
+                    const list = kw[tok] = kw[tok] || [];
+                    const hit = list.find(x => x.c === cls && (x.p || null) === pre && (x.u || null) === ud);
+                    if (hit) { hit.n++; hit.d = suggToday(); }
+                    else { list.push({ c: cls, p: pre, u: ud, n: 1, d: suggToday() }); if (isNew) added++; }
+                    if (list.length > SUGG_MAX_PER_TOKEN) { list.sort((a, b) => b.n - a.n); list.length = SUGG_MAX_PER_TOKEN; }
+                });
+            });
+            SUGG_DB.updated = new Date().toISOString();
+            suggDbDirty = true;
+            suggRowCache.clear();
+            suggSaveLocal();
+            suggAutoSaveFile();
+            refreshSuggStatus(added > 0 ? `Learned ${added} new keyword${added === 1 ? '' : 's'}` : 'History updated');
+            return { added, total };
+        }
+
+        function suggElemText(elem) {
+            const ot = elem.originalArgs && elem.originalArgs.length > 4 ? displayVal(elem.originalArgs[4]) : '';
+            return (elem.originalName || '') + ' ' + ot;
+        }
+
+        function suggLearnedCandidates(tokens) {
+            const kw = SUGG_DB.schemas[ACTIVE_SCHEMA_NAME].kw;
+            const tbl = IFC4X3_SCHEMA;
+            const cand = {};
+            tokens.forEach(t => {
+                const list = kw[t];
+                if (!list) return;
+                const w = 1 / Math.sqrt(list.length); // a keyword that points at many classes counts for less
+                list.forEach(e => {
+                    if (!tbl[e.c]) return;
+                    let pre = e.p || null;
+                    if (pre && !(tbl[e.c].types || []).includes(pre)) pre = null;
+                    const key = e.c + '|' + (pre || '') + '|' + (e.u || '');
+                    const o = cand[key] = cand[key] || { cls: e.c, pre, ud: e.u || null, score: 0, src: 'history', why: new Set(), n: 0 };
+                    o.score += (7 + 0.5 * Math.min(e.n, 10)) * w;
+                    o.n = Math.max(o.n, e.n);
+                    o.why.add(t);
+                });
+            });
+            return Object.values(cand).filter(o => o.score >= 4).map(o => ({ ...o, why: [...o.why] }))
+                .sort((a, b) => b.score - a.score || b.n - a.n).slice(0, 3);
+        }
+
+        // ---- Per-element suggestions (cached by name text) ----
+        const suggRowCache = new Map();   // elem.id -> suggestions shown on that row
+        const suggTextCache = new Map();  // schema|text -> raw ranked candidates
+
+        function suggRaw(elem) {
+            const text = suggElemText(elem);
+            const key = ACTIVE_SCHEMA_NAME + '|' + text;
+            let hit = suggTextCache.get(key);
+            if (hit) return hit;
+            const tokens = suggTokens(text);
+            const hist = suggLearnedCandidates(tokens);
+            const seen = new Set(hist.map(h => h.cls + '|' + (h.pre || '')));
+            const seed = suggSeedCandidates(tokens).filter(s => !seen.has(s.cls + '|' + (s.pre || '')));
+            hit = [...hist, ...seed];
+            suggTextCache.set(key, hit);
+            if (suggTextCache.size > 20000) suggTextCache.clear();
+            return hit;
+        }
+
+        function suggCurrentPre(elem) {
+            const def = IFC4X3_SCHEMA[elem.currentClass];
+            if (!def || def.typeIdx === null || def.typeIdx === undefined) return null;
+            const raw = elem.args[def.typeIdx];
+            return raw && raw.startsWith('.') ? raw.replace(/\./g, '') : null;
+        }
+
+        function suggForElement(elem) {
+            const curPre = suggCurrentPre(elem);
+            const list = suggRaw(elem).filter(s => !(s.cls === elem.currentClass && (!s.pre || s.pre === curPre) && !s.ud)).slice(0, 3);
+            suggRowCache.set(elem.id, list);
+            return list;
+        }
+
+        // Combined suggestions for whatever is ticked (used by the Target Class box).
+        function suggForSelection() {
+            const sum = {};
+            let n = 0;
+            for (const elem of parsedElements) {
+                if (!selectedElementIds.has(elem.id)) continue;
+                if (++n > 60) break;
+                suggRaw(elem).forEach(s => {
+                    const key = s.cls + '|' + (s.pre || '') + '|' + (s.ud || '');
+                    const o = sum[key] = sum[key] || { ...s, score: 0 };
+                    o.score += s.score;
+                    if (s.src === 'history') o.src = 'history';
+                });
+            }
+            return Object.values(sum).sort((a, b) => (b.src === 'history') - (a.src === 'history') || b.score - a.score).slice(0, 7);
+        }
+
+        function suggChipLabel(s) {
+            return `<strong>${suggEsc(s.cls)}</strong>${s.pre ? ' · ' + suggEsc(s.pre) : ''}${s.ud ? ' · “' + suggEsc(s.ud) + '”' : ''}`;
+        }
+
+        function suggColumnHTML(elem) {
+            const list = suggForElement(elem);
+            if (list.length === 0) return `<div class="sugg-empty">no suggestion</div>`;
+            return list.map((s, i) => {
+                const tip = (s.src === 'history' ? 'From your history' : 'From the built-in index')
+                    + (s.why && s.why.length ? ` — matched: ${s.why.join(', ')}` : '')
+                    + (s.text ? `\n${s.text}` : '')
+                    + '\n\nClick to reclassify this element (plus any ticked) to this class.';
+                return `<button class="sugg-chip ${s.src === 'history' ? 'sugg-chip-history' : ''}" title="${suggEsc(tip)}" onclick="applySuggestionToElement(event, ${elem.id}, ${i})">${s.src === 'history' ? '★ ' : ''}${suggChipLabel(s)}</button>`;
+            }).join('');
+        }
+
+        // One click: fill the form from the suggestion and apply it to the clicked
+        // element PLUS anything already ticked. Goes through applyBulkReclass, so the
+        // class check, type-relationship/truncation warning, learning and pre-save
+        // validation all still run exactly as for a normal Apply.
+        function applySuggestionToElement(ev, elemId, idx) {
+            ev.stopPropagation();
+            const list = suggRowCache.get(elemId) || [];
+            const sg = list[idx];
+            if (!sg) return;
+
+            const wasTicked = selectedElementIds.has(elemId);
+            const total = wasTicked ? selectedElementIds.size : selectedElementIds.size + 1;
+            const label = `${sg.cls}${sg.pre ? ' / ' + sg.pre : ''}${sg.ud ? ' / "' + sg.ud + '"' : ''}`;
+            if (total > 1) {
+                const others = total - 1;
+                if (!confirm(`Reclassify ${total} elements (this one plus ${others} already ticked) as ${label}?`)) return;
+            }
+
+            selectedElementIds.add(elemId);
+            targetClass.value = sg.cls;
+            lastClassForFieldClear = null;
+            onClassSelectionChanged();
+            const preSel = document.getElementById('predefinedType');
+            const types = IFC4X3_SCHEMA[sg.cls].types || [];
+            if (preSel && !preSel.disabled) {
+                preSel.value = (sg.pre && types.includes(sg.pre)) ? sg.pre : (types.includes('NOTDEFINED') ? 'NOTDEFINED' : preSel.value);
+            }
+            userdefinedType.value = sg.ud || '';
+            renamePattern.value = '';
+            description.value = '';
+
+            suggKeepDescription = true; // a suggestion click must not blank an element's existing Description
+            try { applyBulkReclass(); } finally { suggKeepDescription = false; }
+
+            // If the apply was cancelled part-way, don't leave the clicked row ticked by accident.
+            if (!wasTicked && selectedElementIds.has(elemId)) {
+                selectedElementIds.delete(elemId);
+                runFilter();
+            }
+        }
+
+        // ---- Target Class box: offer suggestions for the ticked elements when focused empty ----
+        function onTargetClassFocus() {
+            targetClass.select();
+            if (targetClass.value.trim() || selectedElementIds.size === 0) return;
+            const results = suggForSelection().map(s => ({ cls: s.cls, via: s.pre, ud: s.ud, src: s.src }));
+            if (results.length) renderClassSuggestions(results);
+        }
+
+        // ---- Database file handling ----
+        const suggPickerTypes = [{ description: 'ReClass suggestions database', accept: { 'application/json': ['.json'] } }];
+
+        function refreshSuggStatus(extra) {
+            const el = document.getElementById('suggDbStatus');
+            if (!el) return;
+            const n = suggKeywordCount(ACTIVE_SCHEMA_NAME);
+            const where = suggDbFileName
+                ? (suggDbDirty ? `${suggDbFileName} — unsaved changes` : `saved to ${suggDbFileName}`)
+                : (suggDbDirty ? 'browser backup only — use Save DB to keep a file' : 'browser backup');
+            el.textContent = `Suggestions DB (${ACTIVE_SCHEMA_NAME}): ${n} learned keyword${n === 1 ? '' : 's'} · ${where}${extra ? ' · ' + extra : ''}`;
+        }
+
+        async function suggWriteHandle(handle) {
+            if (handle.queryPermission) {
+                let p = await handle.queryPermission({ mode: 'readwrite' });
+                if (p !== 'granted') p = await handle.requestPermission({ mode: 'readwrite' });
+                if (p !== 'granted') throw new Error('Permission to write the file was not granted.');
+            }
+            const w = await handle.createWritable();
+            await w.write(JSON.stringify(SUGG_DB, null, 1));
+            await w.close();
+        }
+
+        // Quiet save after each Apply, only if a file is already linked and writable.
+        async function suggAutoSaveFile() {
+            if (!suggDbHandle) return;
+            try {
+                if (suggDbHandle.queryPermission && (await suggDbHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return;
+                await suggWriteHandle(suggDbHandle);
+                suggDbDirty = false;
+                refreshSuggStatus();
+            } catch (e) { /* leave it marked unsaved; the user can press Save DB */ }
+        }
+
+        async function suggOpenDbFile() {
+            try {
+                if (window.showOpenFilePicker) {
+                    const [h] = await window.showOpenFilePicker({ types: suggPickerTypes });
+                    const file = await h.getFile();
+                    suggMerge(JSON.parse(await file.text()));
+                    suggDbHandle = h;
+                    suggDbFileName = h.name;
+                    try { if (h.requestPermission) await h.requestPermission({ mode: 'readwrite' }); } catch (e) { /* read-only is fine */ }
+                    suggDbDirty = false;
+                } else {
+                    document.getElementById('suggDbImport').click();
+                    return;
+                }
+                suggRowCache.clear(); suggTextCache.clear();
+                suggSaveLocal();
+                refreshSuggStatus('opened');
+                runFilter();
+            } catch (err) {
+                if (err.name !== 'AbortError') alert('Could not open that file: ' + err.message);
+            }
+        }
+
+        async function suggSaveDbFile(forcePicker) {
+            try {
+                if (window.showSaveFilePicker) {
+                    if (!suggDbHandle || forcePicker) {
+                        suggDbHandle = await window.showSaveFilePicker({ suggestedName: 'reclass_suggestions.json', types: suggPickerTypes });
+                        suggDbFileName = suggDbHandle.name;
+                    }
+                    await suggWriteHandle(suggDbHandle);
+                } else {
+                    const blob = new Blob([JSON.stringify(SUGG_DB, null, 1)], { type: 'application/json' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = 'reclass_suggestions.json';
+                    a.click();
+                    suggDbFileName = 'reclass_suggestions.json';
+                }
+                suggDbDirty = false;
+                refreshSuggStatus('saved');
+            } catch (err) {
+                if (err.name !== 'AbortError') alert('Could not save the file: ' + err.message);
+            }
+        }
+
+        // Fallback for browsers without the file picker (Firefox/Safari): plain file input.
+        document.getElementById('suggDbImport').addEventListener('change', async (e) => {
+            const f = e.target.files[0];
+            if (!f) return;
+            try {
+                suggMerge(JSON.parse(await f.text()));
+                suggRowCache.clear(); suggTextCache.clear();
+                suggSaveLocal();
+                refreshSuggStatus('imported');
+                runFilter();
+            } catch (err) { alert('Could not read that file: ' + err.message); }
+            e.target.value = '';
+        });
+
+        // Called when a file is opened and the active schema is (re)set.
+        function onSchemaChangedForSuggestions() {
+            suggRowCache.clear();
+            suggTextCache.clear();
+            refreshSuggStatus();
+        }
+
+        suggLoadLocal();
+        refreshSuggStatus();
+
+
+        // =====================================================================
+        // Column 2 extras: selection suggestions, definition search, revert
+        // =====================================================================
+
+        // Removes what one element taught the history database (used on revert, and
+        // when the element is re-applied so the old, possibly wrong, answer goes).
+        function suggUnlearnElement(el, quiet) {
+            if (!el.learnedLog || el.learnedLog.length === 0) return 0;
+            let removed = 0;
+            el.learnedLog.forEach(l => {
+                const kw = SUGG_DB.schemas[l.s].kw;
+                const list = kw[l.t];
+                if (!list) return;
+                const i = list.findIndex(x => x.c === l.c && (x.p || null) === (l.p || null) && (x.u || null) === (l.u || null));
+                if (i < 0) return;
+                list[i].n--;
+                if (list[i].n <= 0) list.splice(i, 1);
+                if (list.length === 0) delete kw[l.t];
+                removed++;
+            });
+            el.learnedLog = [];
+            if (!quiet) {
+                SUGG_DB.updated = new Date().toISOString();
+                suggDbDirty = true;
+                suggRowCache.clear(); suggTextCache.clear();
+                suggSaveLocal(); suggAutoSaveFile();
+            }
+            return removed;
+        }
+
+        function suggRevertSelected() {
+            const targets = parsedElements.filter(e => selectedElementIds.has(e.id) && e.isModified);
+            if (targets.length === 0) { alert('None of the ticked elements have been reclassified, so there is nothing to revert.'); return; }
+            if (!confirm(`Put ${targets.length} element${targets.length === 1 ? '' : 's'} back exactly as they were in the file you opened?`)) return;
+            let forgotten = 0;
+            targets.forEach(e => {
+                forgotten += suggUnlearnElement(e, true);
+                e.currentClass = e.originalClass;
+                e.args = [...e.originalArgs];
+                e.currentName = e.originalName;
+                e.isModified = false;
+                e.classOverridden = false;
+            });
+            SUGG_DB.updated = new Date().toISOString();
+            suggDbDirty = true;
+            suggRowCache.clear(); suggTextCache.clear();
+            suggSaveLocal(); suggAutoSaveFile();
+            refreshSuggStatus(forgotten ? `Forgot ${forgotten} keyword link${forgotten === 1 ? '' : 's'}` : 'Reverted');
+            selectedElementIds.clear();
+            selectAllCheckbox.checked = false;
+            updateTabBubbles();
+            runFilter();
+        }
+
+        // Suggestions for whatever is ticked, always visible in column 2.
+        let selSuggestCurrent = [];
+        function renderSelSuggestions() {
+            const wrap = document.getElementById('selSuggestList');
+            if (!wrap) return;
+            const n = selectedElementIds.size;
+            document.getElementById('selSuggestLabel').textContent = n ? `Suggestions for your ${n} selected` : 'Suggestions for your selection';
+            document.getElementById('btnRevert').disabled = !parsedElements.some(e => e.isModified && selectedElementIds.has(e.id));
+            if (n === 0) {
+                selSuggestCurrent = [];
+                wrap.innerHTML = '<div style="font-size:12px; color: var(--text-muted);">Tick elements on the left to see suggestions here.</div>';
+                return;
+            }
+            selSuggestCurrent = suggForSelection().slice(0, 5);
+            if (selSuggestCurrent.length === 0) {
+                wrap.innerHTML = '<div style="font-size:12px; color: var(--text-muted);">No suggestion for these names. Search below by class, type name or definition words.</div>';
+                return;
+            }
+            wrap.innerHTML = selSuggestCurrent.map((s, i) => `
+                <button class="sel-sugg ${s.src === 'history' ? 'hist' : ''}" onclick="pickSelSuggestion(${i})" title="Fills the form below; press Apply to commit.">
+                    ${s.src === 'history' ? '<span style="color:#fbbf24;">★</span>' : ''}<span>${suggChipLabel(s)}</span>
+                    <span class="sg-src">${s.src === 'history' ? 'history' : 'index'}${s.why && s.why.length ? ' · ' + suggEsc(s.why.slice(0, 2).join(', ')) : ''}</span>
+                </button>`).join('');
+        }
+
+        // Fills the form from a suggestion (no apply -- the person still checks the preview).
+        function fillFormFromSuggestion(cls, pre, ud) {
+            targetClass.value = cls;
+            classSuggestionsEl.style.display = 'none';
+            lastClassForFieldClear = null;
+            onClassSelectionChanged();
+            const preSel = document.getElementById('predefinedType');
+            const types = IFC4X3_SCHEMA[cls] ? (IFC4X3_SCHEMA[cls].types || []) : [];
+            if (preSel && !preSel.disabled && pre && types.includes(pre)) preSel.value = pre;
+            userdefinedType.value = ud || '';
+            updateApplyButtonState();
+            updateChangesPreview();
+        }
+        function pickSelSuggestion(i) {
+            const s = selSuggestCurrent[i];
+            if (s) fillFormFromSuggestion(s.cls, s.pre, s.ud);
+        }
+
+        // ---- Search the definition text (offline, from the built-in index) ----
+        function suggDefinitionSearch(queryText) {
+            const idx = suggIndex();
+            const tbl = IFC4X3_SCHEMA;
+            const toks = suggTokens(queryText).filter(t => t.length >= 3);
+            if (toks.length === 0) return [];
+            const out = [];
+            Object.keys(idx.classes).forEach(cls => {
+                if (!tbl[cls] || cls === 'IFCBUILDINGELEMENTPROXY') return;
+                const ci = idx.classes[cls];
+                const classText = (ci.text || '').toLowerCase();
+                const typeScore = {};
+                let score = 0, matchedWords = 0;
+                toks.forEach(t => {
+                    let got = 0;
+                    if (ci.words.has(t)) got += 6;
+                    if (classText.includes(t)) got += 3;
+                    (tbl[cls].types || []).forEach(tp => {
+                        const ti = ci.types[tp];
+                        if (!ti || SUGG_GENERIC_TYPES.has(tp)) return;
+                        let ts = 0;
+                        if (ti.words.has(t)) ts += 5;
+                        if ((ti.text || '').toLowerCase().includes(t)) ts += 2.5;
+                        if (ts) { typeScore[tp] = (typeScore[tp] || 0) + ts; got += 1; }
+                    });
+                    if (got) matchedWords++;
+                    score += got;
+                });
+                let bestType = null, bestTypeScore = 0;
+                Object.keys(typeScore).forEach(tp => { if (typeScore[tp] > bestTypeScore) { bestTypeScore = typeScore[tp]; bestType = tp; } });
+                let snippet = ci.text || '';
+                if (bestType) { score += bestTypeScore; if (ci.types[bestType].text) snippet = ci.types[bestType].text; }
+                if (score < 3) return;
+                if (/STANDARDCASE$|ELEMENTEDCASE$/.test(cls)) score -= 2;
+                out.push({ cls, via: bestType, score: score + matchedWords * 4, text: snippet.length > 110 ? snippet.slice(0, 107).trimEnd() + '…' : snippet });
+            });
+            out.sort((a, b) => b.score - a.score || a.cls.length - b.cls.length);
+            return out.slice(0, 7);
+        }
+
+        function runDefinitionSearch(q) {
+            const res = suggDefinitionSearch(q);
+            if (res.length === 0) {
+                classSuggestionsEl.innerHTML = `<div class="suggestion-item"><span class="sugg-class" style="color: var(--text-muted); font-weight: 400;">No definition mentions “${suggEsc(q)}” in ${ACTIVE_SCHEMA_NAME}.</span></div>`;
+                classSuggestionsEl.style.display = 'block';
+                return;
+            }
+            renderClassSuggestions(res.map(r => ({ cls: r.cls, via: r.via, text: r.text, src: 'index' })));
+        }
+
+        // Note at the foot of the preview: what this apply will teach the history.
+        function suggAppendPreviewNote(targetCls, preType, userType) {
+            if (!IFC4X3_SCHEMA.hasOwnProperty(targetCls) || targetCls === 'IFCBUILDINGELEMENTPROXY') return;
+            const toks = new Set();
+            let n = 0;
+            for (const el of parsedElements) {
+                if (!selectedElementIds.has(el.id)) continue;
+                if (++n > 40) break;
+                suggTokens(suggElemText(el)).forEach(t => { if (t.length >= 3) toks.add(t); });
+            }
+            if (toks.size === 0) return;
+            const shown = [...toks].slice(0, 6).map(t => '“' + suggEsc(t) + '”').join(', ') + (toks.size > 6 ? ` +${toks.size - 6} more` : '');
+            const pre = userType ? 'USERDEFINED' : (preType && preType !== 'NOTDEFINED' ? preType : '');
+            const note = document.createElement('div');
+            note.style.cssText = 'border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-top: 8px;';
+            note.innerHTML = `<strong style="color: var(--text-main, inherit);">Will be remembered (${ACTIVE_SCHEMA_NAME}):</strong> ${shown} → ${suggEsc(targetCls)}${pre ? ' · ' + suggEsc(pre) : ''}${userType ? ' · “' + suggEsc(userType) + '”' : ''}`;
+            previewListContainer.appendChild(note);
+        }
+
+        renderSelSuggestions();
     </script>
 </body>
 </html>
